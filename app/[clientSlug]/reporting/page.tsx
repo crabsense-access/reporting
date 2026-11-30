@@ -24,6 +24,7 @@ export default async function ClientSummaryReportPage({
         summary: `/${clientSlug}/reporting`,
         meta_ads: `/${clientSlug}/reporting/meta-ads`,
         google_ads: `/${clientSlug}/reporting/google-ads`,
+        seo: `/${clientSlug}/reporting/seo`,
       }}
       month={month}
       showRecommendations={isAdminViewing}

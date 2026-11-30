@@ -31,6 +31,7 @@ export default async function ClientInvestmentCalendarPage({
         summary: `/admin/clients/${client.id}/reporting/resumen`,
         meta_ads: `/admin/clients/${client.id}/reporting/calendario`,
         google_ads: `/admin/clients/${client.id}/reporting/google-ads`,
+        seo: `/admin/clients/${client.id}/reporting/seo`,
       }}
       month={month}
       showRecommendations
@@ -45,7 +46,7 @@ export default async function ClientInvestmentCalendarPage({
       emptyState={
         <>
           <p className="text-sm text-muted-foreground">
-            Este cliente todavía no tiene Meta Ads ni Google Ads configurado, así que no hay datos para mostrar acá.
+            Este cliente todavía no tiene Meta Ads, Google Ads ni Search Console configurado, así que no hay datos para mostrar acá.
           </p>
           <Button asChild variant="outline" size="sm">
             <Link href={`/admin/clients/${client.id}#fuentes-de-datos`}>Configurar fuentes de datos</Link>

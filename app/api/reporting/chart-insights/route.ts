@@ -42,6 +42,40 @@ import {
 // real del Calendario (ver fetchRealInvestmentCalendarDataCached en metaInvestmentData.ts).
 
 const CHART_INSTRUCTIONS: Record<string, string> = {
+  // ─── SEO (Search Console) — ver components/admin/reporting/SeoReport.tsx ───
+  "seo-summary":
+    'Estás mirando el "Resumen del mes" del reporte de SEO de un cliente, con datos de Google Search ' +
+    "Console (búsqueda web orgánica): clics, impresiones, CTR y posición media del mes, comparados con " +
+    "los mismos días del mes anterior y del mismo mes del año anterior (si no hay datos del año anterior " +
+    "viene null). La posición media es un promedio ponderado por impresiones: más baja es mejor, y puede " +
+    "empeorar cuando el sitio empieza a aparecer en búsquedas nuevas. Si viene \"marca\", es la división " +
+    "de clics entre búsquedas de la marca y el resto. Identificá el hallazgo principal del mes (crecimiento o " +
+    "caída del tráfico orgánico y por qué, visibilidad, estacionalidad si la comparación anual lo sugiere) " +
+    "y redactalo para que un cliente no técnico lo entienda de un vistazo. No hables de inversión ni de anuncios.",
+  "seo-keywords":
+    'Estás mirando el bloque "Keywords" del reporte de SEO de un cliente (Google Search Console), ' +
+    "centrado en búsquedas de MARCA (incluyen el nombre de la marca) vs. SIN MARCA (el resto: la demanda " +
+    "nueva que capta el sitio). \"division\" trae impresiones, clics, su % del total, CTR, posición y la " +
+    "variación de clics vs. el mes anterior de Marca, Sin marca, las búsquedas que Google no detalla por " +
+    "privacidad y el Total; \"evolucionMensual\" trae clics e impresiones de marca y sin marca por mes " +
+    "(\"parcial\" = mes en curso, incompleto); y hay keywords principales de cada tipo. Identificá el " +
+    "hallazgo principal sobre el peso y la evolución de la demanda sin marca frente a la de marca " +
+    "(cuánto aporta cada una en impresiones y en clics, si la sin marca crece, qué keywords la explican) " +
+    "y redactalo para que un cliente no técnico lo entienda de un vistazo. Si viene \"sinRegexDeMarca\", " +
+    "comentá sólo las keywords principales.",
+  "seo-pages":
+    'Estás mirando el bloque "Páginas" del reporte de SEO de un cliente (Google Search Console): clics ' +
+    "orgánicos por tipo de página (home, blog, resto del sitio) contra el mes anterior y las páginas con " +
+    "más impresiones (con su variación de clics vs. el mes anterior). Las URLs vienen sin \"https://\". " +
+    "Identificá el hallazgo principal (qué páginas o secciones concentran la visibilidad y el tráfico orgánico) " +
+    "y redactalo para que un cliente no técnico lo entienda de un vistazo.",
+  "seo-opportunities":
+    'Estás mirando el bloque "Oportunidades" del reporte de SEO de un cliente (Google Search Console): ' +
+    "keywords que no son de marca, en posiciones 4 a 15, con muchas impresiones y un CTR por debajo de lo " +
+    "esperable para su posición, con la página que posiciona para cada una y una estimación de clics " +
+    "extra si llegaran al top 3. Identificá el hallazgo principal (dónde está el mayor potencial y qué " +
+    "tipo de mejora sugiere: título y meta description si el CTR es bajo para la posición, contenido si " +
+    "la posición es baja) y redactalo para que un cliente no técnico lo entienda de un vistazo.",
   "google-ads-summary":
     'Estás mirando el "Resumen ejecutivo" del reporte de Google Ads de un cliente: inversión, ' +
     "impresiones, clics, compras, CPA, facturación, ROAS, ticket promedio y tasa de conversión del " +

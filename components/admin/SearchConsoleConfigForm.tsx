@@ -60,7 +60,7 @@ export function SearchConsoleConfigForm({
         <SourceIcon src="/icons/google-search-console.png" alt="Search Console" connected={configured} />
       }
       title="Search Console"
-      description="Site URL y, si tiene, la configuración del blog para separar su tráfico."
+      description="Propiedad de Search Console y, si tiene, la configuración del blog para separar su tráfico."
       status={<SourceStatusBadge configured={configured} />}
       headerRight={
         <Switch

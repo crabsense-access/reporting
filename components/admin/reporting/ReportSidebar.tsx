@@ -18,10 +18,13 @@ import { LayoutDashboard } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** "summary" = Resumen general (consolida las plataformas; siempre disponible si hay al menos una). */
-export type ReportPlatform = "summary" | "meta_ads" | "google_ads";
+/**
+ * "summary" = Resumen general (consolida las plataformas de anuncios; disponible si hay al menos una).
+ * "seo" = reporte de Search Console (no entra en el Resumen general, a pedido de Martín).
+ */
+export type ReportPlatform = "summary" | "meta_ads" | "google_ads" | "seo";
 /** Plataformas de anuncios reales (las que se configuran en el Admin). */
-export type AdPlatform = Exclude<ReportPlatform, "summary">;
+export type AdPlatform = Exclude<ReportPlatform, "summary" | "seo">;
 
 interface SectionLink {
   id: string;
@@ -40,6 +43,12 @@ const PLATFORMS: { key: ReportPlatform; label: string; icon: ReactNode }[] = [
     label: "Google Ads",
     // eslint-disable-next-line @next/next/no-img-element
     icon: <img src="/icons/google-ads.png" alt="" className="h-4 w-4 object-contain" />,
+  },
+  {
+    key: "seo",
+    label: "SEO",
+    // eslint-disable-next-line @next/next/no-img-element
+    icon: <img src="/icons/google-search-console.png" alt="" className="h-4 w-4 object-contain" />,
   },
 ];
 
@@ -112,18 +121,21 @@ function useScrollbarWidthVar() {
  */
 export function ReportSidebar({
   platforms,
+  hasSeo,
   current,
   hrefs,
 }: {
   /** Plataformas con reporte para este cliente; el resto no se muestra en el menú. */
   platforms: AdPlatform[];
+  /** true si el cliente tiene Search Console configurado (ítem SEO). */
+  hasSeo: boolean;
   /** Plataforma de la página que se está viendo. */
   current: ReportPlatform;
   /** URL de la página de cada plataforma. */
   hrefs: Record<ReportPlatform, string>;
 }) {
   const router = useRouter();
-  const [sections, setSections] = useState<Record<ReportPlatform, SectionLink[]>>({ summary: [], meta_ads: [], google_ads: [] });
+  const [sections, setSections] = useState<Record<ReportPlatform, SectionLink[]>>({ summary: [], meta_ads: [], google_ads: [], seo: [] });
   const [activeId, setActiveId] = useState<string | null>(null);
   useScrollbarWidthVar();
 
@@ -131,7 +143,12 @@ export function ReportSidebar({
   // el menú se recalcula cada vez que cambia el DOM del reporte.
   useEffect(() => {
     const refresh = () => {
-      const next = { summary: readSections("summary"), meta_ads: readSections("meta_ads"), google_ads: readSections("google_ads") };
+      const next = {
+        summary: readSections("summary"),
+        meta_ads: readSections("meta_ads"),
+        google_ads: readSections("google_ads"),
+        seo: readSections("seo"),
+      };
       setSections((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     refresh();
@@ -144,7 +161,7 @@ export function ReportSidebar({
 
   // Resalta el bloque que se está mirando: el último título que ya pasó el tercio superior de la pantalla.
   useEffect(() => {
-    const all = [...sections.summary, ...sections.meta_ads, ...sections.google_ads];
+    const all = [...sections.summary, ...sections.meta_ads, ...sections.google_ads, ...sections.seo];
     if (all.length === 0) return;
     const onScroll = () => {
       const line = window.innerHeight / 3;
@@ -173,7 +190,8 @@ export function ReportSidebar({
   return (
     <nav className="flex flex-col gap-7 text-sm" aria-label="Secciones del reporte">
       {PLATFORMS.map((platform) => {
-        const enabled = platform.key === "summary" ? platforms.length > 0 : platforms.includes(platform.key);
+        const enabled =
+          platform.key === "summary" ? platforms.length > 0 : platform.key === "seo" ? hasSeo : platforms.includes(platform.key);
         // Sólo se muestran las plataformas que el cliente tiene configuradas (a pedido de Martín).
         if (!enabled) return null;
         const items = sections[platform.key];
@@ -238,12 +256,14 @@ export function ReportSidebar({
  */
 export function ReportWithSidebar({
   platforms,
+  hasSeo,
   current,
   hrefs,
   header,
   children,
 }: {
   platforms: AdPlatform[];
+  hasSeo: boolean;
   current: ReportPlatform;
   hrefs: Record<ReportPlatform, string>;
   header?: ReactNode;
@@ -255,7 +275,7 @@ export function ReportWithSidebar({
       <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto pr-2">
-            <ReportSidebar platforms={platforms} current={current} hrefs={hrefs} />
+            <ReportSidebar platforms={platforms} hasSeo={hasSeo} current={current} hrefs={hrefs} />
           </div>
         </aside>
         <div className="flex min-w-0 flex-col gap-6">

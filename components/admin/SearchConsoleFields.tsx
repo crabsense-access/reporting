@@ -3,7 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { SearchConsoleSiteSelect } from "@/components/admin/SearchConsoleSiteSelect";
 import type { SearchConsoleFormErrors, SearchConsoleFormValues } from "@/lib/gsc/config";
 
 interface SearchConsoleFieldsProps {
@@ -22,39 +22,13 @@ export function SearchConsoleFields({ value, onChange, errors }: SearchConsoleFi
       {value.enabled && (
         <div className="flex flex-col gap-6 rounded-lg border border-border p-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="sc-site-url">Site URL del sitio</Label>
-            <Input
+            <SearchConsoleSiteSelect
               id="sc-site-url"
+              label="Propiedad de Search Console"
               value={value.siteUrl}
-              onChange={(event) => patch({ siteUrl: event.target.value })}
-              placeholder="sc-domain:ejemplo.com"
+              onChange={(siteUrl) => patch({ siteUrl })}
             />
             {errors?.siteUrl && <p className="text-xs text-destructive">{errors.siteUrl}</p>}
-            <p className="text-xs text-muted-foreground">
-              Ej: sc-domain:ejemplo.com para propiedades de dominio, o https://www.ejemplo.com/
-              para propiedades de prefijo — tiene que coincidir exactamente con cómo está
-              verificada la propiedad.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sc-primary-goal">Objetivo principal</Label>
-            <Textarea
-              id="sc-primary-goal"
-              value={value.primaryGoal}
-              onChange={(event) => patch({ primaryGoal: event.target.value })}
-              placeholder="Describí el objetivo principal de este cliente en Search Console."
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sc-secondary-goal">Objetivo secundario</Label>
-            <Textarea
-              id="sc-secondary-goal"
-              value={value.secondaryGoal}
-              onChange={(event) => patch({ secondaryGoal: event.target.value })}
-              placeholder="Describí el objetivo secundario de este cliente en Search Console (opcional)."
-            />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -69,7 +43,7 @@ export function SearchConsoleFields({ value, onChange, errors }: SearchConsoleFi
             <p className="text-xs text-muted-foreground">
               Define el segmento &ldquo;Home&rdquo; del selector de páginas — matchea SOLO la
               página principal, no todo el sitio (para eso ya está &ldquo;Todo el sitio&rdquo;).
-              Sin configurar, se usa como fallback la URL raíz de la Site URL de arriba.
+              Sin configurar, se usa como fallback la URL raíz de la propiedad elegida arriba.
             </p>
           </div>
 
@@ -113,16 +87,13 @@ export function SearchConsoleFields({ value, onChange, errors }: SearchConsoleFi
 
               {!value.sameProperty && (
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="sc-blog-site-url">Site URL del blog</Label>
-                  <Input
+                  <SearchConsoleSiteSelect
                     id="sc-blog-site-url"
+                    label="Propiedad de Search Console del blog"
                     value={value.blogSiteUrl}
-                    onChange={(event) => patch({ blogSiteUrl: event.target.value })}
-                    placeholder="sc-domain:blog.ejemplo.com"
+                    onChange={(blogSiteUrl) => patch({ blogSiteUrl })}
                   />
-                  {errors?.blogSiteUrl && (
-                    <p className="text-xs text-destructive">{errors.blogSiteUrl}</p>
-                  )}
+                  {errors?.blogSiteUrl && <p className="text-xs text-destructive">{errors.blogSiteUrl}</p>}
                 </div>
               )}
 

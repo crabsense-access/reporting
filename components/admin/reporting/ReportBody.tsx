@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { InvestmentCalendar } from "@/components/admin/reporting/InvestmentCalendar";
 import { GoogleAdsReport } from "@/components/admin/reporting/GoogleAdsReport";
 import { SummaryReport } from "@/components/admin/reporting/SummaryReport";
+import { SeoReport } from "@/components/admin/reporting/SeoReport";
 import { isMonthFromStart, recentMonthOptions } from "@/lib/reporting/reportWindow";
 import type { AdPlatform, ReportPlatform } from "@/components/admin/reporting/ReportSidebar";
 
@@ -38,7 +39,7 @@ export function ReportBody({
   /** Plataformas configuradas (para el Resumen general). */
   platforms: AdPlatform[];
   /** Mes (yyyy-MM) desde el cual se toman los datos de cada fuente (elegido en el Admin). */
-  startMonths: Record<AdPlatform, string>;
+  startMonths: Record<AdPlatform | "seo", string>;
   hrefs: Record<ReportPlatform, string>;
 }) {
   // Mes de inicio de esta página: el de la plataforma, o en el Resumen general el más viejo de las
@@ -90,6 +91,15 @@ export function ReportBody({
       </select>
     </div>
   );
+
+  if (platform === "seo") {
+    return (
+      <div data-report-platform="seo" className="flex min-w-0 flex-col gap-4">
+        {monthSelect("Reporte de SEO")}
+        <SeoReport clientId={clientId} month={month} />
+      </div>
+    );
+  }
 
   if (platform === "summary") {
     return (

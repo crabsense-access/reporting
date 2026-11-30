@@ -11,7 +11,7 @@ import type { MetaAdsConfig } from "@/lib/types";
 import { ReportWithSidebar, type ReportPlatform } from "@/components/admin/reporting/ReportSidebar";
 
 // Armado común de las páginas de reporte (Server Component): una página por hoja (Resumen general /
-// Meta Ads / Google Ads), con el mismo encabezado (logo + título) y el menú lateral, que linkea
+// Meta Ads / Google Ads / SEO), con el mismo encabezado (logo + título) y el menú lateral, que linkea
 // entre ellas. Rutas: admin (/admin/clients/[id]/reporting/{resumen,calendario,google-ads}) y vista
 // del cliente (/[clientSlug]/reporting = Resumen general, /meta-ads, /google-ads).
 
@@ -43,13 +43,19 @@ export async function ReportPage({
     .from("data_sources")
     .select("source_type, config")
     .eq("client_id", clientId)
-    .in("source_type", ["meta_ads", "google_ads"]);
+    .in("source_type", ["meta_ads", "google_ads", "search_console"]);
   const platforms = (["meta_ads", "google_ads"] as const).filter((p) => sources?.some((s) => s.source_type === p));
+  // SEO: página propia con los datos de Search Console (no entra en el Resumen general).
+  const scConfig = sources?.find((s) => s.source_type === "search_console")?.config as
+    | { site_url?: string; start_month?: string }
+    | undefined;
+  const hasSeo = Boolean(scConfig?.site_url);
   // Mes desde el cual se toman los datos de cada fuente (elegido en el Admin). Sólo viaja el mes al
   // cliente, nunca la config completa (tiene el token de Meta).
   const startMonths = {
     meta_ads: resolveStartMonth(sources?.find((s) => s.source_type === "meta_ads")?.config as { start_month?: string } | undefined),
     google_ads: resolveStartMonth(sources?.find((s) => s.source_type === "google_ads")?.config as { start_month?: string } | undefined),
+    seo: resolveStartMonth(scConfig),
   };
 
   // Meta Ads en modo Excel (sin Ad Account ID, ver lib/reporting/metaExcelImport.ts): sin ?month,
@@ -57,9 +63,13 @@ export async function ReportPage({
   const metaConfig = sources?.find((s) => s.source_type === "meta_ads")?.config as MetaAdsConfig | undefined;
   const initialMonth = month ?? (metaConfig && !metaConfig.ad_account_id ? ((await latestMetaExcelMonth(clientId)) ?? undefined) : undefined);
 
-  // Si la plataforma pedida no está configurada (pero hay alguna), se va al Resumen general.
-  if (platform !== "summary" && !platforms.includes(platform) && platforms.length > 0) {
-    redirect(month ? `${hrefs.summary}?month=${month}` : hrefs.summary);
+  // Si la página pedida no está disponible para el cliente, se va al Resumen general (o a SEO si
+  // el cliente sólo tiene Search Console).
+  const available =
+    platform === "summary" ? platforms.length > 0 : platform === "seo" ? hasSeo : platforms.includes(platform);
+  if (!available && (platforms.length > 0 || hasSeo)) {
+    const target = platforms.length > 0 ? hrefs.summary : hrefs.seo;
+    redirect(month ? `${target}?month=${month}` : target);
   }
 
   const logoUrl = await getClientLogoUrl(clientId);
@@ -77,7 +87,7 @@ export async function ReportPage({
     </div>
   );
 
-  if (platforms.length === 0) {
+  if (platforms.length === 0 && !hasSeo) {
     return (
       <div className="flex flex-col gap-6">
         {header}
@@ -89,7 +99,7 @@ export async function ReportPage({
   }
 
   return (
-    <ReportWithSidebar platforms={platforms} current={platform} hrefs={hrefs} header={header}>
+    <ReportWithSidebar platforms={platforms} hasSeo={hasSeo} current={platform} hrefs={hrefs} header={header}>
       <ReportBody
         clientId={clientId}
         platform={platform}

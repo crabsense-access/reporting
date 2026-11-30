@@ -37,6 +37,14 @@ export const REPORT_BLOCK_TITLES = {
   googleAdsResultados: { title: "Resultados" },
   /** Resumen ejecutivo (insight de IA) del reporte de Google Ads. */
   googleAdsResumen: { title: "Resumen ejecutivo" },
+  // ─── SEO (Search Console) ───
+  seoResumen: { title: "Resumen del mes", subtitle: "Tráfico orgánico desde la búsqueda de Google" },
+  seoEvolucion: { title: "Evolución", subtitle: "Clics e impresiones orgánicas" },
+  seoKeywords: { title: "Keywords", subtitle: "Búsquedas de marca y sin marca: impresiones y clics" },
+  seoPaginas: { title: "Páginas", subtitle: "Qué páginas reciben el tráfico orgánico" },
+  seoBlog: { title: "Blog", subtitle: "Visibilidad del blog en Google: impresiones y clics" },
+  seoDispositivoPais: { title: "Dispositivo y país", subtitle: "Desde dónde llegan las búsquedas" },
+  seoOportunidades: { title: "Oportunidades", subtitle: "Keywords cerca del top 3 con margen para traer más clics" },
 } satisfies Record<string, BlockTitle>;
 
 export type ReportBlockKey = keyof typeof REPORT_BLOCK_TITLES;
