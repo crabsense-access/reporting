@@ -82,10 +82,15 @@ export async function generateChartInsight({ instructions, metrics }: GenerateCh
     "formateados que te paso en los datos (no los recalcules, no cambies el formato de moneda ni de " +
     'decimales), con una "label" corta (2-3 palabras) para cada una.';
 
+  // Salida estructurada con una herramienta forzada (tool_choice): Claude TIENE que devolver
+  // {headline, body, highlights} con ese schema, en vez de JSON en texto libre — evita el error
+  // "El JSON de Claude no tiene el formato esperado" cuando a veces envolvía o renombraba claves.
   const response = await client.messages.create({
     model: MODEL,
     max_tokens: 1024,
     system,
+    tools: [CHART_INSIGHT_TOOL],
+    tool_choice: { type: "tool", name: CHART_INSIGHT_TOOL.name },
     messages: [
       {
         role: "user",
@@ -94,8 +99,36 @@ export async function generateChartInsight({ instructions, metrics }: GenerateCh
     ],
   });
 
+  const toolUse = response.content.find((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
+  if (toolUse) return parseChartInsight(JSON.stringify(toolUse.input));
+  // Fallback: si por algún motivo no vino la herramienta, se intenta con el texto como antes.
   return parseChartInsight(extractResponseText(response));
 }
+
+const CHART_INSIGHT_TOOL: Anthropic.Tool = {
+  name: "chart_insight",
+  description: "Devuelve el hallazgo del gráfico para el dashboard.",
+  input_schema: {
+    type: "object",
+    properties: {
+      headline: { type: "string", description: "Titular de hasta 8 palabras con el hallazgo más importante." },
+      body: { type: "string", description: "1 o 2 oraciones de contexto, sin repetir las cifras de highlights." },
+      highlights: {
+        type: "array",
+        description: "Entre 2 y 4 cifras clave, con los valores EXACTOS ya formateados de los datos.",
+        items: {
+          type: "object",
+          properties: {
+            label: { type: "string", description: "Etiqueta corta (2-3 palabras)." },
+            value: { type: "string", description: "Valor tal cual viene formateado en los datos." },
+          },
+          required: ["label", "value"],
+        },
+      },
+    },
+    required: ["headline", "body", "highlights"],
+  },
+};
 
 function extractResponseText(response: Anthropic.Message): string {
   const textBlock = response.content.find((block): block is Anthropic.TextBlock => block.type === "text");
