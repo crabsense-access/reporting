@@ -60,7 +60,9 @@ const NO_RESULTS_COLOR = "#94a3b8"; // slate-400
 // Ancho fijo por columna (Inversión, % Inv., Resultados, Costo por Resultado) para que los valores
 // queden alineados verticalmente entre todas las filas — mismo criterio que RegionAnalysis.tsx/
 // PlacementAnalysis.tsx.
-const METRIC_GRID_COLUMNS = "92px 56px 68px 96px";
+// Resultados y Costo por Resultado se quitaron de la tabla a pedido de Martín (siguen en las
+// tarjetas de mejor/peor campaña de abajo).
+const METRIC_GRID_COLUMNS = "92px 56px";
 
 export function CampaignAnalysis({
   campaigns,
@@ -160,8 +162,6 @@ export function CampaignAnalysis({
               >
                 <span>Inversión</span>
                 <span>% Inv.</span>
-                <span>Resultados</span>
-                <span>Costo por Resultado</span>
               </div>
             </div>
 
@@ -203,10 +203,6 @@ export function CampaignAnalysis({
                   <div className="grid shrink-0 gap-x-4 text-right text-xs tabular-nums" style={{ gridTemplateColumns: METRIC_GRID_COLUMNS }}>
                     <span className="whitespace-nowrap text-muted-foreground">{formatCurrency(c.spend, currency)}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatPercent(spendShare)}</span>
-                    <span className="whitespace-nowrap font-semibold text-foreground">{formatNumber(c.results)}</span>
-                    <span className="whitespace-nowrap text-muted-foreground">
-                      {c.costPerResult !== null ? formatCost(c.costPerResult, currency) : "s/d"}
-                    </span>
                   </div>
                 </div>
               );
