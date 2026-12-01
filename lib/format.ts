@@ -35,6 +35,25 @@ export function formatCurrency(value: number, currencyCode: string, maximumFract
   }).format(value);
 }
 
+// Métricas de COSTO (costo por resultado, CPL, CPA, CPC, CPM, costo por
+// compra/contacto): siempre exactamente 2 decimales, incluso en enteros o en
+// 0 (ej. "US$ 1,00", "US$ 0,00"). Inversión, facturación y ticket siguen
+// usando formatCurrency sin decimales.
+//
+// Costos positivos que con 2 decimales se verían como 0,00 (menos de medio
+// centavo, ej. interacciones muy baratas) se muestran como "< US$ 0,01" para
+// no dar a entender que el resultado fue gratis.
+export function formatCost(value: number, currencyCode: string): string {
+  const fmt = new Intl.NumberFormat("es-AR", {
+    style: "currency",
+    currency: currencyCode,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (value > 0 && value < 0.005) return `< ${fmt.format(0.01)}`;
+  return fmt.format(value);
+}
+
 // Solo el símbolo de moneda (ej. "US$", "$"), sin formatear ningún número —
 // para anteponerlo a mano al valor compactado de formatCompactCurrency.
 export function getCurrencySymbol(currencyCode: string): string {

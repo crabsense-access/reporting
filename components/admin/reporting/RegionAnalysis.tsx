@@ -40,7 +40,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { resolveAdFilteredTotals, resolveDedupedReach, visibleAdsForSelection, visibleAdsetsForCampaign, matchesCampaignAndAdset, type AdBreakdownEntry } from "@/lib/reporting/adFilter";
@@ -325,14 +325,14 @@ export function RegionAnalysis({
     return {
       tipoCampania: objectiveIndex !== null ? (objectiveOptions.find((o) => o.index === objectiveIndex)?.label ?? "") : "Todos los Resultados",
       campania: selectedCampaignName ?? "Todas las campañas",
-      cplPromedio: formatCurrency(avgCpl, currency, 2),
+      cplPromedio: formatCost(avgCpl, currency),
       inversionTotal: formatCurrency(totalSpend, currency),
       provincias: rows.map((r) => ({
         provincia: r.region,
         inversion: formatCurrency(r.spend, currency),
         resultados: formatNumber(r.leads),
         participacionInversion: formatPercent(totalSpend > 0 ? r.spend / totalSpend : 0),
-        cpl: r.leads > 0 ? formatCurrency(r.spend / r.leads, currency, 2) : "s/d",
+        cpl: r.leads > 0 ? formatCost(r.spend / r.leads, currency) : "s/d",
         ...(showReach ? { alcance: formatNumber(r.reach) } : {}),
         impresiones: formatNumber(r.impressions),
         clicks: formatNumber(r.clicks),
@@ -340,9 +340,9 @@ export function RegionAnalysis({
       mayorInversion: top
         ? { provincia: top.region, participacion: formatPercent(totalSpend > 0 ? top.spend / totalSpend : 0) }
         : null,
-      masEficiente: masEficiente ? { provincia: masEficiente.region, cpl: formatCurrency(masEficiente.cpl, currency, 2) } : null,
+      masEficiente: masEficiente ? { provincia: masEficiente.region, cpl: formatCost(masEficiente.cpl, currency) } : null,
       menosEficiente: menosEficiente
-        ? { provincia: menosEficiente.region, cpl: formatCurrency(menosEficiente.cpl, currency, 2) }
+        ? { provincia: menosEficiente.region, cpl: formatCost(menosEficiente.cpl, currency) }
         : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -355,7 +355,7 @@ export function RegionAnalysis({
           <BlockTitle block="regiones" subtitle={showResults ? undefined : "Dónde se invirtió el presupuesto"} />
           <span className="text-xs text-muted-foreground">
             Ranking del mes por provincia · Inversión total: {formatCurrency(totalSpend, currency)}
-            {showResults && totalLeads > 0 && <> · {avgCostLabel}: {formatCurrency(avgCpl, currency, 2)}</>}
+            {showResults && totalLeads > 0 && <> · {avgCostLabel}: {formatCost(avgCpl, currency)}</>}
           </span>
         </div>
 
@@ -496,7 +496,7 @@ export function RegionAnalysis({
                     {showResults && <span className="whitespace-nowrap font-semibold text-foreground">{formatNumber(r.leads)}</span>}
                     {showResults && (
                       <span className="whitespace-nowrap text-muted-foreground">
-                        {cpl !== null ? formatCurrency(cpl, currency, 2) : "s/d"}
+                        {cpl !== null ? formatCost(cpl, currency) : "s/d"}
                       </span>
                     )}
                   </div>

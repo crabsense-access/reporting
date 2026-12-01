@@ -5,7 +5,7 @@ import { getGA4Client } from "@/lib/ga4/client";
 import { getGSCClient } from "@/lib/gsc/client";
 import { getGoogleAdsClient } from "@/lib/google-ads/client";
 import { fetchMetaGraphApi } from "@/lib/meta-ads/client";
-import { formatCurrency, formatDecimal, formatDuration, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatDecimal, formatDuration, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import type {
   DataSource,
   DataSourceType,
@@ -330,8 +330,8 @@ const metaAdsTool: ToolDefinition = {
           impressions: formatNumber(Number(row.impressions ?? 0)),
           clicks: formatNumber(Number(row.clicks ?? 0)),
           ctr: `${formatDecimal(Number(row.ctr ?? 0), 2)}%`,
-          cpc: formatCurrency(Number(row.cpc ?? 0), currency),
-          cpm: formatCurrency(Number(row.cpm ?? 0), currency),
+          cpc: formatCost(Number(row.cpc ?? 0), currency),
+          cpm: formatCost(Number(row.cpm ?? 0), currency),
           conversiones: formatNumber(totalActions),
         };
       });

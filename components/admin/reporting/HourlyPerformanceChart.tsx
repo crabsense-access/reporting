@@ -38,7 +38,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { cn } from "@/lib/utils";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
@@ -329,7 +329,7 @@ export function HourlyPerformanceChart({
     return {
       tipoDeResultado: tipoLabel,
       campania: selectedCampaignName ?? "Todas las campañas",
-      costoPromedio: avgCpl !== null ? formatCurrency(avgCpl, currency, 2) : null,
+      costoPromedio: avgCpl !== null ? formatCost(avgCpl, currency) : null,
       inversionTotal: formatCurrency(totalSpend, currency),
       contactosTotales: formatNumber(totalLeads),
       franjas: bands.map((b) => ({
@@ -337,14 +337,14 @@ export function HourlyPerformanceChart({
         inversion: formatCurrency(b.spend, currency),
         participacionInversion: formatPercent(b.share),
         contactos: formatNumber(b.leads),
-        costoPorContacto: b.cpl !== null ? formatCurrency(b.cpl, currency, 2) : "s/d",
+        costoPorContacto: b.cpl !== null ? formatCost(b.cpl, currency) : "s/d",
       })),
-      mejorFranja: bestBand ? { franja: bestBand.label, costoPorContacto: formatCurrency(bestBand.cpl ?? 0, currency, 2) } : null,
-      peorFranja: worstBand ? { franja: worstBand.label, costoPorContacto: formatCurrency(worstBand.cpl ?? 0, currency, 2) } : null,
+      mejorFranja: bestBand ? { franja: bestBand.label, costoPorContacto: formatCost(bestBand.cpl ?? 0, currency) } : null,
+      peorFranja: worstBand ? { franja: worstBand.label, costoPorContacto: formatCost(worstBand.cpl ?? 0, currency) } : null,
       horaPico: peakHour ? { hora: `${hourLabel(peakHour.hour)}:00`, contactos: formatNumber(peakHour.leads) } : null,
-      horaMasEficiente: cheapestHour ? { hora: `${hourLabel(cheapestHour.hour)}:00`, costoPorContacto: formatCurrency(cheapestHour.cpl, currency, 2) } : null,
+      horaMasEficiente: cheapestHour ? { hora: `${hourLabel(cheapestHour.hour)}:00`, costoPorContacto: formatCost(cheapestHour.cpl, currency) } : null,
       horaMenosEficiente: priciestHour
-        ? { hora: `${hourLabel(priciestHour.hour)}:00`, costoPorContacto: formatCurrency(priciestHour.cpl, currency, 2) }
+        ? { hora: `${hourLabel(priciestHour.hour)}:00`, costoPorContacto: formatCost(priciestHour.cpl, currency) }
         : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -441,7 +441,7 @@ export function HourlyPerformanceChart({
 
         <span className="text-xs text-muted-foreground">
           {threshold !== null
-            ? `Las barras en rojo señalan las horas cuyo costo por ${contactNoun}${hideObjectiveSelect ? "" : ` (${tipoLabel.toLowerCase()})`} supera los ${formatCurrency(threshold, currency, 2)}, es decir, más de un ${Math.round((RED_THRESHOLD_RATIO - 1) * 100)}% por encima del promedio del período filtrado.`
+            ? `Las barras en rojo señalan las horas cuyo costo por ${contactNoun}${hideObjectiveSelect ? "" : ` (${tipoLabel.toLowerCase()})`} supera los ${formatCost(threshold, currency)}, es decir, más de un ${Math.round((RED_THRESHOLD_RATIO - 1) * 100)}% por encima del promedio del período filtrado.`
             : `Todavía no hay ${contactsLabel.toLowerCase()} este período para calcular el promedio.`}
         </span>
       </CardHeader>
@@ -538,7 +538,7 @@ export function HourlyPerformanceChart({
                         <span className="flex items-center gap-1.5">
                           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: lineColor }} /> Costo/{contactNoun}
                         </span>
-                        <span className="font-medium text-foreground">{hovered.cpl !== null ? formatCurrency(hovered.cpl, currency, 2) : "0"}</span>
+                        <span className="font-medium text-foreground">{hovered.cpl !== null ? formatCost(hovered.cpl, currency) : "0"}</span>
                       </span>
                       <span className="flex items-center justify-between gap-3 text-muted-foreground">
                         <span>{contactsLabel}</span>
@@ -576,7 +576,7 @@ export function HourlyPerformanceChart({
                       <td className="py-2 pr-4 text-muted-foreground">{formatCurrency(band.spend, currency)}</td>
                       <td className="py-2 pr-4 text-muted-foreground">{formatPercent(band.share)}</td>
                       <td className="py-2 pr-4 text-muted-foreground">{formatNumber(band.leads)}</td>
-                      <td className="py-2 font-semibold text-foreground">{band.cpl !== null ? formatCurrency(band.cpl, currency, 2) : "s/d"}</td>
+                      <td className="py-2 font-semibold text-foreground">{band.cpl !== null ? formatCost(band.cpl, currency) : "s/d"}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -24,7 +24,7 @@ import { useMemo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { CampaignHighlightPanel } from "@/components/admin/reporting/CampaignHighlightPanel";
 
@@ -125,7 +125,7 @@ export function CampaignAnalysis({
       ...(c.status ? { estado: STATUS_LABEL[c.status] } : {}),
       resultados: formatNumber(c.results),
       inversion: formatCurrency(c.spend, currency),
-      costoPorResultado: formatCurrency(c.costPerResult, currency, 2),
+      costoPorResultado: formatCost(c.costPerResult, currency),
     });
     return { mejor: toInput(best), peor: toInput(worst) };
   }, [best, worst, currency]);
@@ -205,7 +205,7 @@ export function CampaignAnalysis({
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatPercent(spendShare)}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatNumber(c.results)}</span>
                     <span className="whitespace-nowrap text-muted-foreground">
-                      {c.costPerResult !== null ? formatCurrency(c.costPerResult, currency, 2) : "s/d"}
+                      {c.costPerResult !== null ? formatCost(c.costPerResult, currency) : "s/d"}
                     </span>
                   </div>
                 </div>

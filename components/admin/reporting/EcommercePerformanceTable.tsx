@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatCost } from "@/lib/format";
 
 type Dimension = "campaign" | "adset" | "ad";
 
@@ -101,7 +101,7 @@ export function EcommercePerformanceTable({
       impresiones: e.impressions,
       clicks: e.clicks,
       resultados: e.results,
-      costoPorResultado: e.results > 0 ? fmtMoney(e.spend / e.results) : "s/d",
+      costoPorResultado: e.results > 0 ? formatCost(e.spend / e.results, currency) : "s/d",
       facturacion: fmtMoney(e.revenue),
       roas: e.spend > 0 ? fmtRoas(e.revenue / e.spend) : "s/d",
       ticketPromedio: e.purchases > 0 ? fmtMoney(e.revenue / e.purchases) : "s/d",
@@ -185,7 +185,7 @@ export function EcommercePerformanceTable({
                     <span className="whitespace-nowrap text-muted-foreground">{formatNumber(e.impressions)}</span>
                     <span className="whitespace-nowrap text-muted-foreground">{formatNumber(e.clicks)}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatNumber(e.results)}</span>
-                    <span className="whitespace-nowrap text-muted-foreground">{costPerResult !== null ? money(costPerResult) : "s/d"}</span>
+                    <span className="whitespace-nowrap text-muted-foreground">{costPerResult !== null ? formatCost(costPerResult, currency) : "s/d"}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{money(e.revenue)}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{roas !== null ? roasText(roas) : "s/d"}</span>
                     <span className="whitespace-nowrap text-muted-foreground">{ticket !== null ? money(ticket) : "s/d"}</span>

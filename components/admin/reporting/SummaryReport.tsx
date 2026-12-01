@@ -24,7 +24,7 @@ import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { InvestmentBlock } from "@/components/admin/reporting/InvestmentBlock";
 import { MonthlyEvolutionBlock } from "@/components/admin/reporting/MonthlyEvolutionBlock";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatCost } from "@/lib/format";
 import type { GoogleAdsMonthlySummary } from "@/lib/google-ads/monthlySummary";
 
 type PlatformKey = "meta_ads" | "google_ads";
@@ -34,7 +34,15 @@ interface MetaResponse {
   /** Switch "Es un ecommerce" de la config de Meta Ads en el Admin. */
   isEcommerce?: boolean;
   objectiveLabels: string[];
-  days: { date: string; spend: number; objectiveLeads: number[]; purchases?: number; purchaseValue?: number }[];
+  days: {
+    date: string;
+    spend: number;
+    objectiveLeads: number[];
+    /** Inversión del día atribuida a cada tipo de Resultado (mismo orden que objectiveLabels). */
+    objectiveSpend?: number[];
+    purchases?: number;
+    purchaseValue?: number;
+  }[];
 }
 type GoogleResponse = GoogleAdsMonthlySummary & { isCurrentMonth: boolean; isEcommerce?: boolean };
 
@@ -46,8 +54,8 @@ interface PlatformTotals {
   spend: number;
   results: number;
   resultsLabel: string;
-  /** Desglose de Resultados (sólo Meta: por tipo de Resultado). */
-  resultsDetail: { label: string; value: number }[];
+  /** Desglose de Resultados (sólo Meta: por tipo de Resultado), con la inversión atribuida a cada tipo. */
+  resultsDetail: { label: string; value: number; spend: number }[];
   revenue: number;
   purchases: number;
   /** Muestra Facturación y ROAS: Meta sólo si tiene "Es un ecommerce" en el Admin; Google siempre. */
@@ -114,6 +122,7 @@ export function SummaryReport({
     const byObjective = d.objectiveLabels.map((label, i) => ({
       label,
       value: d.days.reduce((sum, day) => sum + (day.objectiveLeads[i] ?? 0), 0),
+      spend: d.days.reduce((sum, day) => sum + (day.objectiveSpend?.[i] ?? 0), 0),
     }));
     return {
       key: "meta_ads",
@@ -184,8 +193,12 @@ export function SummaryReport({
         porcentajeDeLaInversion: totalSpend ? `${pctFormat.format((t.spend / totalSpend) * 100)}%` : null,
         resultados: Math.round(t.results * 100) / 100,
         tipoDeResultado: t.resultsLabel,
-        desgloseResultados: t.resultsDetail.map((r) => ({ tipo: r.label, cantidad: r.value })),
-        costoPorResultado: t.results > 0 ? money(t.spend / t.results, t.currency) : "s/d",
+        desgloseResultados: t.resultsDetail.map((r) => ({
+          tipo: r.label,
+          cantidad: r.value,
+          costoPorResultado: r.value > 0 && r.spend > 0 ? formatCost(r.spend / r.value, t.currency) : "s/d",
+        })),
+        costoPorResultado: t.results > 0 ? formatCost(t.spend / t.results, t.currency) : "s/d",
         esEcommerce: t.ecommerce,
         ...(t.ecommerce
           ? {
@@ -281,7 +294,7 @@ function PlatformCard({
   }
   const t = totals;
   const money = (v: number) => formatCurrency(Math.round(v), t.currency);
-  const costPerResult = t.results > 0 ? money(t.spend / t.results) : "s/d";
+  const costPerResult = t.results > 0 ? formatCost(t.spend / t.results, t.currency) : "s/d";
   const roas = t.spend > 0 && t.revenue > 0 ? `${roasFormat.format(t.revenue / t.spend)}x` : "s/d";
   const share = totalSpend ? `${pctFormat.format((t.spend / totalSpend) * 100)}% de la inversión total` : null;
 
@@ -303,20 +316,34 @@ function PlatformCard({
         {share && <span className="text-xs text-muted-foreground">{share}</span>}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
-        <Metric label={t.resultsLabel} value={formatNumber(Math.round(t.results * 100) / 100)} />
-        <Metric label={t.resultsLabel === "Compras" ? "Costo por compra" : "Costo por resultado"} value={costPerResult} />
-        {t.ecommerce && <Metric label="Facturación" value={t.revenue > 0 ? money(t.revenue) : "s/d"} />}
-        {t.ecommerce && <Metric label="ROAS" value={roas} />}
-      </div>
-
-      {t.resultsDetail.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
+      {/* Meta: sin total de Resultados — un bloque por tipo de Resultado con su cantidad y su costo
+          (inversión atribuida a ese tipo / cantidad). Google sigue con Compras y Costo por compra. */}
+      {t.resultsDetail.length > 0 ? (
+        <div className="flex flex-col gap-4 border-t border-border pt-4">
           {t.resultsDetail.map((r) => (
-            <span key={r.label} className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">
-              {r.label}: <span className="font-semibold text-foreground">{formatNumber(r.value)}</span>
-            </span>
+            <div key={r.label} className="flex flex-col gap-2">
+              <span className="text-sm font-bold text-muted-foreground">{r.label}</span>
+              <div className="grid grid-cols-2 gap-4">
+                <Metric label="Resultados" value={formatNumber(r.value)} />
+                <Metric
+                  label="Costo por resultado"
+                  value={r.value > 0 && r.spend > 0 ? formatCost(r.spend / r.value, t.currency) : "s/d"}
+                />
+              </div>
+            </div>
           ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
+          <Metric label={t.resultsLabel} value={formatNumber(Math.round(t.results * 100) / 100)} />
+          <Metric label={t.resultsLabel === "Compras" ? "Costo por compra" : "Costo por resultado"} value={costPerResult} />
+        </div>
+      )}
+
+      {t.ecommerce && (
+        <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
+          <Metric label="Facturación" value={t.revenue > 0 ? money(t.revenue) : "s/d"} />
+          <Metric label="ROAS" value={roas} />
         </div>
       )}
     </div>

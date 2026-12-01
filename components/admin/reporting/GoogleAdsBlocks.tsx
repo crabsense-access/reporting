@@ -23,7 +23,7 @@ import { HourlyPerformanceChart } from "@/components/admin/reporting/HourlyPerfo
 import { RecommendationsPanel } from "@/components/admin/reporting/RecommendationsPanel";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import {
   applyGoogleAdsFilter,
   describeGoogleAdsFilter,
@@ -106,7 +106,7 @@ function campaignInsightRows(summary: GoogleAdsSummaryResponse, filter: GoogleAd
       impresiones: c.impressions,
       clicks: c.clicks,
       compras: round2(c.purchases),
-      cpa: c.purchases > 0 ? formatCurrency(Math.round(c.spend / c.purchases), currency) : "s/d",
+      cpa: c.purchases > 0 ? formatCost(c.spend / c.purchases, currency) : "s/d",
       ...(ecommerce
         ? { facturacion: formatCurrency(Math.round(c.revenue), currency), roas: fmtRoas(ratio(c.revenue, c.spend)) }
         : {}),
@@ -141,7 +141,7 @@ export function GoogleAdsResultsBlock({ summary, clientId }: { summary: GoogleAd
       clicks: data.clicks,
       ctr: fmtPct(ratio(data.clicks, data.impressions)),
       inversion: formatCurrency(Math.round(data.spend), currency),
-      cpa: data.purchases > 0 ? formatCurrency(Math.round(data.spend / data.purchases), currency) : "s/d",
+      cpa: data.purchases > 0 ? formatCost(data.spend / data.purchases, currency) : "s/d",
       ...(summaryIsEcommerce(summary)
         ? { facturacion: formatCurrency(Math.round(data.revenue), currency), roas: fmtRoas(ratio(data.revenue, data.spend)) }
         : {}),
@@ -182,7 +182,7 @@ export function GoogleAdsResultsBlock({ summary, clientId }: { summary: GoogleAd
                 <PerformanceCard label="Clicks" value={data && formatNumber(data.clicks)} />
                 <PerformanceCard
                   label="Costo por compra"
-                  value={data && (data.purchases > 0 ? formatCurrency(data.spend / data.purchases, currency, 2) : "s/d")}
+                  value={data && (data.purchases > 0 ? formatCost(data.spend / data.purchases, currency) : "s/d")}
                   note="Inversión / compras"
                 />
               </div>
@@ -601,7 +601,7 @@ export function GoogleAdsCampaignAnalysisBlock({
     estado: c.status === "pausada" ? "Pausada" : c.status === "eliminada" ? "Eliminada" : "Activa",
     compras: formatNumber(round2(c.purchases)),
     inversion: formatCurrency(c.spend, currency),
-    costoPorCompra: formatCurrency(c.cpa!, currency, 2),
+    costoPorCompra: formatCost(c.cpa!, currency),
     ...(ecommerce ? { facturacion: formatCurrency(Math.round(c.revenue), currency), roas: fmtRoas(c.roas) } : {}),
   });
   const highlightMetrics = data.best && data.worst ? { mejor: toInput(data.best), peor: toInput(data.worst) } : null;
@@ -665,7 +665,7 @@ export function GoogleAdsCampaignAnalysisBlock({
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatPercent(share)}</span>
                     <span className="whitespace-nowrap font-semibold text-foreground">{formatNumber(round2(c.purchases))}</span>
                     <span className="whitespace-nowrap text-muted-foreground">
-                      {c.cpa !== null ? formatCurrency(c.cpa, currency, 2) : "s/d"}
+                      {c.cpa !== null ? formatCost(c.cpa, currency) : "s/d"}
                     </span>
                     {ecommerce && <span className="whitespace-nowrap text-muted-foreground">{fmtRoas(c.roas)}</span>}
                   </div>
@@ -1013,7 +1013,7 @@ export function GoogleAdsAudienceBlock({ summary, clientId }: { summary: GoogleA
         compras: round2(t.purchases),
         participacionCompras: total > 0 ? formatPercent(t.purchases / total) : "s/d",
         inversion: formatCurrency(Math.round(t.spend), currency),
-        costoPorCompra: t.purchases > 0 ? formatCurrency(t.spend / t.purchases, currency, 2) : "s/d",
+        costoPorCompra: t.purchases > 0 ? formatCost(t.spend / t.purchases, currency) : "s/d",
         impresiones: t.impressions,
       }));
     };
@@ -1041,7 +1041,7 @@ export function GoogleAdsAudienceBlock({ summary, clientId }: { summary: GoogleA
                   <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: DEMO_COLOR[g] }} /> {g}
                 </span>
               ))}
-              {allPurchases > 0 && <span>Costo por compra promedio: {formatCurrency(allSpend / allPurchases, currency, 2)}</span>}
+              {allPurchases > 0 && <span>Costo por compra promedio: {formatCost(allSpend / allPurchases, currency)}</span>}
             </div>
           </div>
           <GoogleAdsFilterSelects breakdown={summary?.breakdown ?? null} value={filter} onChange={setFilter} />
@@ -1120,7 +1120,7 @@ function DemoColumns({
               <span className="text-xs font-semibold text-foreground">{t.segment}</span>
               <div className="flex w-full flex-col divide-y divide-border rounded-md border border-border bg-muted/40 px-2 py-1 text-center">
                 <DemoStat value={formatNumber(round2(t.purchases))} label="Compras" />
-                <DemoStat value={cpa !== null ? formatCurrency(cpa, currency, 2) : "0"} label="Costo por compra" />
+                <DemoStat value={cpa !== null ? formatCost(cpa, currency) : "0"} label="Costo por compra" />
                 <DemoStat value={formatCurrency(Math.round(t.spend), currency)} label="Inversión" />
                 <DemoStat value={formatNumber(t.impressions)} label="Impresiones" />
               </div>
@@ -1154,7 +1154,7 @@ export function GoogleAdsRecommendationsBlock({ summary, clientId }: { summary: 
     if (!summary || (summary.spend === 0 && summary.purchases === 0)) return null;
     const c = summary.currency;
     const money = (v: number) => formatCurrency(Math.round(v), c);
-    const cpaOf = (spend: number, purchases: number) => (purchases > 0 ? formatCurrency(spend / purchases, c, 2) : "s/d");
+    const cpaOf = (spend: number, purchases: number) => (purchases > 0 ? formatCost(spend / purchases, c) : "s/d");
     const { breakdown } = summary;
 
     // Agrupa filas por una clave y devuelve totales ordenables.
@@ -1181,8 +1181,8 @@ export function GoogleAdsRecommendationsBlock({ summary, clientId }: { summary: 
       const sinCompras = items.filter((t) => t.purchases === 0 && t.spend > 0).sort((a, b) => b.spend - a.spend);
       return {
         mayorInversion: { nombre: top.name, inversion: money(top.spend) },
-        masEficiente: best ? { nombre: best.name, costoPorCompra: formatCurrency(best.cpa, c, 2) } : null,
-        menosEficiente: worst && worst.name !== best?.name ? { nombre: worst.name, costoPorCompra: formatCurrency(worst.cpa, c, 2) } : null,
+        masEficiente: best ? { nombre: best.name, costoPorCompra: formatCost(best.cpa, c) } : null,
+        menosEficiente: worst && worst.name !== best?.name ? { nombre: worst.name, costoPorCompra: formatCost(worst.cpa, c) } : null,
         conInversionYSinCompras: sinCompras.slice(0, 3).map((t) => ({ nombre: t.name, inversion: money(t.spend) })),
       };
     };

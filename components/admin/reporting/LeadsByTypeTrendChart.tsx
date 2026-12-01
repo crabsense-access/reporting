@@ -44,7 +44,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { ChartInsightByTypePanel } from "@/components/admin/reporting/ChartInsightByTypePanel";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { resolveAdFilteredTotals, visibleAdsForSelection, visibleAdsetsForCampaign } from "@/lib/reporting/adFilter";
 
@@ -368,7 +368,7 @@ export function LeadsByTypeTrendChart({
         tipo: labelByIndex[i] ?? `Objetivo ${i + 1}`,
         leads,
         porcentaje,
-        cpl: cpl !== null ? formatCurrency(cpl, currency, 2) : null,
+        cpl: cpl !== null ? formatCost(cpl, currency) : null,
       };
     });
 
@@ -590,7 +590,7 @@ export function LeadsByTypeTrendChart({
                       ? maxPoint.y - (POINT_PILL_HEIGHT + POINT_PILL_GAP)
                       : maxPoint.y + POINT_PILL_GAP
                   }
-                  label={`Máx ${format(points[maxPoint.index]!.date, "d MMM", { locale: es })}: ${formatCurrency(maxPoint.value, currency, 2)}`}
+                  label={`Máx ${format(points[maxPoint.index]!.date, "d MMM", { locale: es })}: ${formatCost(maxPoint.value, currency)}`}
                   color={selectedColor}
                 />
                 <circle cx={minPoint.x} cy={minPoint.y} r={4} fill={selectedColor} className="stroke-background" strokeWidth={2} />
@@ -601,7 +601,7 @@ export function LeadsByTypeTrendChart({
                       ? minPoint.y + POINT_PILL_GAP
                       : minPoint.y - (POINT_PILL_HEIGHT + POINT_PILL_GAP)
                   }
-                  label={`Mín ${format(points[minPoint.index]!.date, "d MMM", { locale: es })}: ${formatCurrency(minPoint.value, currency, 2)}`}
+                  label={`Mín ${format(points[minPoint.index]!.date, "d MMM", { locale: es })}: ${formatCost(minPoint.value, currency)}`}
                   color={selectedColor}
                 />
               </>
@@ -614,7 +614,7 @@ export function LeadsByTypeTrendChart({
               <AvgPill
                 xRight={VIEW_W - PAD.right}
                 yMid={yRightAt(avgCpl)}
-                label={`Promedio: ${formatCurrency(avgCpl, currency, 2)}`}
+                label={`Promedio: ${formatCost(avgCpl, currency)}`}
                 fill={selectedColor}
               />
             )}
@@ -673,7 +673,7 @@ export function LeadsByTypeTrendChart({
                           <span className="h-1.5 w-1.5 rounded-sm" style={{ backgroundColor: objectiveColor(idx) }} /> {labelByIndex[idx]}
                         </span>
                         <span className="font-medium text-foreground">
-                          {formatNumber(qty)} · {costLabel} {cpl !== null ? formatCurrency(cpl, currency, 2) : "0"}
+                          {formatNumber(qty)} · {costLabel} {cpl !== null ? formatCost(cpl, currency) : "0"}
                         </span>
                       </span>
                     );

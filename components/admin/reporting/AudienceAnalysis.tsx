@@ -29,7 +29,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { resolveAdFilteredTotals, resolveDedupedReach, visibleAdsForSelection, visibleAdsetsForCampaign, matchesCampaignAndAdset, type AdBreakdownEntry } from "@/lib/reporting/adFilter";
@@ -285,7 +285,7 @@ export function AudienceAnalysis({
     return {
       tipoCampania: objectiveIndex !== null ? (objectiveOptions.find((o) => o.index === objectiveIndex)?.label ?? "") : "Todos los Resultados",
       campania: selectedCampaignName ?? "Todas las campañas",
-      cplPromedio: formatCurrency(avgCpl, currency, 2),
+      cplPromedio: formatCost(avgCpl, currency),
       leadsTotales: formatNumber(typeLeads),
       splitGenero: {
         mujeres: formatPercent(genderTotals.mujeres.leads / totalLeads),
@@ -296,18 +296,18 @@ export function AudienceAnalysis({
         rango: s.ageRange,
         leads: formatNumber(s.leads),
         inversion: formatCurrency(s.spend, currency),
-        cpl: formatCurrency(s.cpl, currency, 2),
+        cpl: formatCost(s.cpl, currency),
       })),
       masVolumen: masVolumen
         ? { segmento: `${GENDER_LABEL[masVolumen.gender]} ${masVolumen.ageRange}`, leads: formatNumber(masVolumen.leads) }
         : null,
       masEficiente: masEficiente
-        ? { segmento: `${GENDER_LABEL[masEficiente.gender]} ${masEficiente.ageRange}`, cpl: formatCurrency(masEficiente.cpl, currency, 2) }
+        ? { segmento: `${GENDER_LABEL[masEficiente.gender]} ${masEficiente.ageRange}`, cpl: formatCost(masEficiente.cpl, currency) }
         : null,
       menosEficiente: menosEficiente
         ? {
             segmento: `${GENDER_LABEL[menosEficiente.gender]} ${menosEficiente.ageRange}`,
-            cpl: formatCurrency(menosEficiente.cpl, currency, 2),
+            cpl: formatCost(menosEficiente.cpl, currency),
           }
         : null,
     };
@@ -325,7 +325,7 @@ export function AudienceAnalysis({
                 <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: GENDER_COLOR[gender] }} /> {GENDER_LABEL[gender]}
               </span>
             ))}
-            {typeLeads > 0 && <span>CPL promedio: {formatCurrency(avgCpl, currency, 2)}</span>}
+            {typeLeads > 0 && <span>CPL promedio: {formatCost(avgCpl, currency)}</span>}
           </div>
         </div>
 
@@ -432,7 +432,7 @@ export function AudienceAnalysis({
                     </div>
                     <div className="flex flex-col items-center gap-0.5 py-2">
                       <span className="whitespace-nowrap text-sm font-bold tabular-nums text-foreground">
-                        {combinedCpl !== null ? formatCurrency(combinedCpl, currency, 2) : "0"}
+                        {combinedCpl !== null ? formatCost(combinedCpl, currency) : "0"}
                       </span>
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Costo por Resultado</span>
                     </div>

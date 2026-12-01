@@ -41,7 +41,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { resolveAdFilteredTotals, visibleAdsForSelection, visibleAdsetsForCampaign } from "@/lib/reporting/adFilter";
 
@@ -70,7 +70,7 @@ interface DayPoint {
 }
 
 function formatSecondaryCurrency(value: number, currency: string) {
-  return formatCurrency(value, currency, 2);
+  return formatCost(value, currency);
 }
 
 const VIEW_W = 760;
@@ -363,12 +363,12 @@ export function InvestmentTrendChart({
       resultadosPico: maxResultadosPoint
         ? { fecha: format(maxResultadosPoint.date, "d MMM", { locale: es }), valor: maxResultadosPoint.leads }
         : null,
-      costoPorResultadoPromedio: avgCplAll !== null ? formatCurrency(avgCplAll, currency, 2) : null,
+      costoPorResultadoPromedio: avgCplAll !== null ? formatCost(avgCplAll, currency) : null,
       costoPorResultadoMasBajo: minCplPoint
-        ? { fecha: format(minCplPoint.date, "d MMM", { locale: es }), valor: formatCurrency(minCplPoint.cpl, currency, 2) }
+        ? { fecha: format(minCplPoint.date, "d MMM", { locale: es }), valor: formatCost(minCplPoint.cpl, currency) }
         : null,
       costoPorResultadoMasAlto: maxCplPoint
-        ? { fecha: format(maxCplPoint.date, "d MMM", { locale: es }), valor: formatCurrency(maxCplPoint.cpl, currency, 2) }
+        ? { fecha: format(maxCplPoint.date, "d MMM", { locale: es }), valor: formatCost(maxCplPoint.cpl, currency) }
         : null,
     };
   }, [points, month, currency, tipoLabel, selectedCampaignName]);

@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
 import { resolveResultLabel } from "@/lib/reporting/metaResultLabels";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatCost } from "@/lib/format";
 import type { GoogleAdsMonthlySummary } from "@/lib/google-ads/monthlySummary";
 
 type PlatformKey = "meta_ads" | "google_ads";
@@ -42,6 +42,8 @@ interface MetaMonth {
   days: {
     spend: number;
     objectiveLeads: number[];
+    /** Inversión del día atribuida a cada tipo de Resultado (mismo orden que objectiveLabels). */
+    objectiveSpend?: number[];
     purchases?: number;
     purchaseValue?: number;
     impressions?: number;
@@ -63,9 +65,20 @@ interface MonthTotals {
   impressions: number;
   clicks: number;
   byType: Record<string, number>;
+  /** Inversión atribuida a cada tipo de Resultado (base del costo por tipo). */
+  spendByType: Record<string, number>;
 }
 
 
+
+/** Costo por resultado de UN tipo en un mes: inversión atribuida a ese tipo / sus resultados. */
+function typeCost(d: MonthTotals, label: string): string {
+  const results = d.byType[label] ?? 0;
+  const spend = d.spendByType[label] ?? 0;
+  if (results <= 0) return "-"; // sin resultados de ese tipo en el mes
+  if (spend <= 0 || d.currencies.length === 0) return "s/d";
+  return formatCost(spend / results, d.currencies[0]!);
+}
 
 function monthsUpTo(month: string, firstMonth: string): string[] {
   const out: string[] = [];
@@ -132,9 +145,11 @@ export function MonthlyEvolutionBlock({
           impressions: 0,
           clicks: 0,
           byType: {},
+          spendByType: {},
         };
-        const addType = (label: string, value: number) => {
+        const addType = (label: string, value: number, spend: number) => {
           if (value > 0) totals.byType[label] = (totals.byType[label] ?? 0) + value;
+          if (spend > 0) totals.spendByType[label] = (totals.spendByType[label] ?? 0) + spend;
         };
 
         const [meta, google] = await Promise.all([
@@ -160,8 +175,9 @@ export function MonthlyEvolutionBlock({
           meta.objectiveLabels.forEach((raw, i) => {
             const label = resolveResultLabel(meta.objectiveActionTypes?.[i] ?? null, raw);
             const value = meta.days.reduce((sum, d) => sum + (d.objectiveLeads[i] ?? 0), 0);
+            const spend = meta.days.reduce((sum, d) => sum + (d.objectiveSpend?.[i] ?? 0), 0);
             totals.results += value;
-            addType(label, value);
+            addType(label, value, spend);
           });
           for (const d of meta.days) {
             totals.spend += d.spend;
@@ -186,7 +202,7 @@ export function MonthlyEvolutionBlock({
           }
           totals.impressions += google.impressions;
           totals.clicks += google.clicks;
-          addType("Compras", google.purchases);
+          addType("Compras", google.purchases, google.spend);
         }
         return totals;
       })
@@ -243,7 +259,7 @@ export function MonthlyEvolutionBlock({
       mes: d.month,
       inversion: money(d.spend),
       resultados: Math.round(d.results),
-      costoPorResultado: d.results > 0 ? money(d.spend / d.results) : "s/d",
+      costoPorResultado: d.results > 0 ? (mixedCurrencies ? null : formatCost(d.spend / d.results, currency)) : "s/d",
       impresiones: Math.round(d.impressions),
       clics: Math.round(d.clicks),
       ...(d.hasEcommerce
@@ -254,7 +270,11 @@ export function MonthlyEvolutionBlock({
             roas: d.ecommerceSpend > 0 && d.revenue > 0 ? `${roasFormat.format(d.revenue / d.ecommerceSpend)}x` : "s/d",
           }
         : {}),
-      porTipoDeResultado: Object.entries(d.byType).map(([tipo, cantidad]) => ({ tipo, cantidad: Math.round(cantidad) })),
+      porTipoDeResultado: Object.entries(d.byType).map(([tipo, cantidad]) => ({
+        tipo,
+        cantidad: Math.round(cantidad),
+        costoPorResultado: typeCost(d, tipo),
+      })),
     });
     const last = completeMonths[completeMonths.length - 1]!;
     const previous = completeMonths.length > 1 ? completeMonths[completeMonths.length - 2]! : null;
@@ -395,9 +415,16 @@ function MonthlyTable({
   const money = (v: number | null) => (v === null || !showMoney ? "s/d" : formatCurrency(Math.round(v), currency));
   const metrics: { label: string; sub?: boolean; value: (d: MonthTotals) => string }[] = [
     { label: "Inversión total", value: (d) => money(d.spend) },
-    { label: "Resultados totales", value: (d) => formatNumber(d.results) },
+    // Sin valor sumarizado: los Resultados se muestran sólo por tipo (a pedido de Martín).
+    { label: "Resultados", value: () => "" },
     ...typeLabels.map((label) => ({ label, sub: true, value: (d: MonthTotals) => formatNumber(d.byType[label] ?? 0) })),
-    { label: "Costo por resultado", value: (d) => money(d.results > 0 ? d.spend / d.results : null) },
+    // Sin valor sumarizado: el costo se muestra sólo por tipo de Resultado (a pedido de Martín).
+    { label: "Costo por resultado", value: () => "" },
+    ...typeLabels.map((label) => ({
+      label,
+      sub: true,
+      value: (d: MonthTotals) => (showMoney ? typeCost(d, label) : "s/d"),
+    })),
     { label: "Impresiones", value: (d) => formatNumber(d.impressions) },
     { label: "Clicks", value: (d) => formatNumber(d.clicks) },
     ...(showEcommerce
@@ -435,8 +462,8 @@ function MonthlyTable({
           </tr>
         </thead>
         <tbody>
-          {metrics.map((m) => (
-            <tr key={m.label} className="border-b border-border last:border-0">
+          {metrics.map((m, i) => (
+            <tr key={`${i}-${m.label}`} className="border-b border-border last:border-0">
               <td className={`whitespace-nowrap px-3 py-2 text-left ${m.sub ? "pl-6 text-xs text-muted-foreground" : "font-medium text-foreground"}`}>
                 {m.label}
               </td>

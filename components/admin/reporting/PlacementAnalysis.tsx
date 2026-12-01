@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { objectiveColor } from "@/lib/reporting/mockInvestmentCalendar";
 import { resolveAdFilteredTotals, visibleAdsForSelection, visibleAdsetsForCampaign, type AdBreakdownEntry } from "@/lib/reporting/adFilter";
 import { ChartInsightPanel } from "@/components/admin/reporting/ChartInsightPanel";
@@ -217,18 +217,18 @@ export function PlacementAnalysis({
     return {
       tipoCampania: objectiveIndex !== null ? (objectiveOptions.find((o) => o.index === objectiveIndex)?.label ?? "") : "Todos los Resultados",
       campania: selectedCampaignName ?? "Todas las campañas",
-      cplPromedio: formatCurrency(avgCpl, currency, 2),
+      cplPromedio: formatCost(avgCpl, currency),
       inversionTotal: formatCurrency(totalSpend, currency),
       ubicaciones: rows.map((r) => ({
         ubicacion: r.placement,
         inversion: formatCurrency(r.spend, currency),
         leads: formatNumber(r.leads),
         participacionInversion: formatPercent(totalSpend > 0 ? r.spend / totalSpend : 0),
-        cpl: r.leads > 0 ? formatCurrency(r.spend / r.leads, currency, 2) : "s/d",
+        cpl: r.leads > 0 ? formatCost(r.spend / r.leads, currency) : "s/d",
       })),
-      masEficiente: masEficiente ? { ubicacion: masEficiente.placement, cpl: formatCurrency(masEficiente.cpl, currency, 2) } : null,
+      masEficiente: masEficiente ? { ubicacion: masEficiente.placement, cpl: formatCost(masEficiente.cpl, currency) } : null,
       menosEficiente: menosEficiente
-        ? { ubicacion: menosEficiente.placement, cpl: formatCurrency(menosEficiente.cpl, currency, 2) }
+        ? { ubicacion: menosEficiente.placement, cpl: formatCost(menosEficiente.cpl, currency) }
         : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,7 +241,7 @@ export function PlacementAnalysis({
           <BlockTitle block="ubicaciones" />
           <span className="text-xs text-muted-foreground">
             Ranking del período por {rankingLabel} · Inversión total: {formatCurrency(totalSpend, currency)}
-            {totalLeads > 0 && <> · {avgCostLabel}: {formatCurrency(avgCpl, currency, 2)}</>}
+            {totalLeads > 0 && <> · {avgCostLabel}: {formatCost(avgCpl, currency)}</>}
           </span>
         </div>
 
@@ -375,7 +375,7 @@ export function PlacementAnalysis({
                       <span className="whitespace-nowrap font-semibold text-foreground">{formatPercent(spendShare)}</span>
                       <span className="whitespace-nowrap text-muted-foreground">{formatNumber(r.leads)}</span>
                       <span className="whitespace-nowrap text-muted-foreground">
-                        {cpl !== null ? formatCurrency(cpl, currency, 2) : "s/d"}
+                        {cpl !== null ? formatCost(cpl, currency) : "s/d"}
                       </span>
                     </div>
                   </div>

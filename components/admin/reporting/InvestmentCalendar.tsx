@@ -43,7 +43,7 @@ import { es } from "date-fns/locale";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { LEAD_TYPE_COLOR, LEAD_TYPES, objectiveColor, type LeadType } from "@/lib/reporting/mockInvestmentCalendar";
 import { resolveResultLabel } from "@/lib/reporting/metaResultLabels";
 import { FIRST_CLIENT_VISIBLE_MONTH, isMonthFromStart, recentMonthOptions } from "@/lib/reporting/reportWindow";
@@ -356,6 +356,32 @@ export function InvestmentCalendar({
     [objectiveMonthTotals]
   );
 
+  // Por defecto queda seleccionada la PRIMERA scorecard de Resultados cada vez que llegan datos
+  // (carga inicial o cambio de mes) — a pedido de Martín, así el Resumen ejecutivo y Performance de
+  // Resultados arrancan mostrando un tipo puntual. Siempre hay una scorecard seleccionada: clickear
+  // la que ya está seleccionada no la des-selecciona.
+  useEffect(() => {
+    setSelectedObjectiveIndex(visibleObjectiveTotals[0]?.index ?? null);
+  }, [visibleObjectiveTotals]);
+
+  // Datos del Resumen ejecutivo para el tipo de Resultado seleccionado (null = totales de la cuenta).
+  const selectedObjectiveSummary = useMemo(() => {
+    if (!data || selectedObjectiveIndex === null) return null;
+    const o = objectiveMonthTotals.find((t) => t.index === selectedObjectiveIndex);
+    if (!o) return null;
+    const i = selectedObjectiveIndex;
+    const bestResultsDay = pickMax(
+      data.days.filter((d) => (d.objectiveLeads[i] ?? 0) > 0),
+      (d) => d.objectiveLeads[i] ?? 0
+    );
+    const bestSpendDay = pickMax(
+      data.days.filter((d) => (d.objectiveSpend[i] ?? 0) > 0),
+      (d) => d.objectiveSpend[i] ?? 0
+    );
+    const activeDays = data.days.filter((d) => (d.objectiveLeads[i] ?? 0) > 0).length;
+    return { ...o, bestResultsDay, bestSpendDay, activeDays };
+  }, [data, selectedObjectiveIndex, objectiveMonthTotals]);
+
   // Para el combo de Tipo de Resultado de VideoRetentionChart: a diferencia del resto de los
   // gráficos con este combo, el desglose de video (VideoRetentionByAge.byAd) no tiene campos de
   // Objetivo propios — una reproducción de video no "es" de un tipo de Resultado (ver comentario
@@ -439,7 +465,7 @@ export function InvestmentCalendar({
       objetivo: o.label,
       contactos: formatNumber(o.leads),
       inversion: formatCurrency(o.spend, currency),
-      cpl: o.leads > 0 ? formatCurrency(o.cpl, currency, 2) : "s/d",
+      cpl: o.leads > 0 ? formatCost(o.cpl, currency) : "s/d",
     }));
 
     // Provincias: se suma spend/leads de TODOS los Objetivos por región — acá no interesa el
@@ -512,7 +538,7 @@ export function InvestmentCalendar({
       resumenGeneral: {
         inversionTotal: formatCurrency(monthTotal, currency),
         contactosTotales: formatNumber(monthLeads),
-        cplPromedio: monthLeads > 0 ? formatCurrency(monthTotal / monthLeads, currency, 2) : "s/d",
+        cplPromedio: monthLeads > 0 ? formatCost(monthTotal / monthLeads, currency) : "s/d",
       },
       porObjetivo,
       provincias:
@@ -521,29 +547,29 @@ export function InvestmentCalendar({
               mayorInversion: mayorInversionProvincia
                 ? { provincia: mayorInversionProvincia.region, inversion: formatCurrency(mayorInversionProvincia.spend, currency) }
                 : null,
-              masEficiente: mejorProvincia ? { provincia: mejorProvincia.region, cpl: formatCurrency(mejorProvincia.cpl, currency, 2) } : null,
-              menosEficiente: peorProvincia ? { provincia: peorProvincia.region, cpl: formatCurrency(peorProvincia.cpl, currency, 2) } : null,
+              masEficiente: mejorProvincia ? { provincia: mejorProvincia.region, cpl: formatCost(mejorProvincia.cpl, currency) } : null,
+              menosEficiente: peorProvincia ? { provincia: peorProvincia.region, cpl: formatCost(peorProvincia.cpl, currency) } : null,
             }
           : null,
       audiencia:
         mejorSegmento || peorSegmento
           ? {
-              masEficiente: mejorSegmento ? { segmento: mejorSegmento.segmento, cpl: formatCurrency(mejorSegmento.cpl, currency, 2) } : null,
-              menosEficiente: peorSegmento ? { segmento: peorSegmento.segmento, cpl: formatCurrency(peorSegmento.cpl, currency, 2) } : null,
+              masEficiente: mejorSegmento ? { segmento: mejorSegmento.segmento, cpl: formatCost(mejorSegmento.cpl, currency) } : null,
+              menosEficiente: peorSegmento ? { segmento: peorSegmento.segmento, cpl: formatCost(peorSegmento.cpl, currency) } : null,
             }
           : null,
       horario:
         mejorHorario || peorHorario
           ? {
-              mejorFranja: mejorHorario ? { franja: mejorHorario.franja, cpl: formatCurrency(mejorHorario.cpl, currency, 2) } : null,
-              peorFranja: peorHorario ? { franja: peorHorario.franja, cpl: formatCurrency(peorHorario.cpl, currency, 2) } : null,
+              mejorFranja: mejorHorario ? { franja: mejorHorario.franja, cpl: formatCost(mejorHorario.cpl, currency) } : null,
+              peorFranja: peorHorario ? { franja: peorHorario.franja, cpl: formatCost(peorHorario.cpl, currency) } : null,
             }
           : null,
       diaDeLaSemana:
         habilCpl !== null || findeCpl !== null
           ? {
-              costoLunAVier: habilCpl !== null ? formatCurrency(habilCpl, currency, 2) : "s/d",
-              costoSabDom: findeCpl !== null ? formatCurrency(findeCpl, currency, 2) : "s/d",
+              costoLunAVier: habilCpl !== null ? formatCost(habilCpl, currency) : "s/d",
+              costoSabDom: findeCpl !== null ? formatCost(findeCpl, currency) : "s/d",
             }
           : null,
       retencionVideo:
@@ -569,6 +595,30 @@ export function InvestmentCalendar({
 
   const executiveSummary = useMemo(() => {
     if (!data) return "";
+    // Con un tipo de Resultado seleccionado, el resumen habla sólo de ese tipo.
+    if (selectedObjectiveSummary) {
+      const o = selectedObjectiveSummary;
+      const dayLabel = (date: string) => format(new Date(`${date}T00:00:00`), "d MMM", { locale: es });
+      const sharePct = monthTotal > 0 ? Math.round((o.spend / monthTotal) * 100) : 0;
+      const parts: string[] = [];
+      parts.push(
+        `${isCurrentMonth ? "En lo que va del mes se invirtieron" : "En el mes se invirtieron"} ${formatCurrency(o.spend, currency)} en ${o.label} (${sharePct}% de la inversión total).`
+      );
+      parts.push(
+        `Se generaron ${formatNumber(o.leads)} resultados a un costo por resultado de ${o.leads > 0 && o.spend > 0 ? formatCost(o.cpl, currency) : "s/d"}, con resultados en ${o.activeDays} ${o.activeDays === 1 ? "día" : "días"} del mes.`
+      );
+      if (o.bestResultsDay) {
+        parts.push(
+          `El día con más resultados fue el ${dayLabel(o.bestResultsDay.date)} (${formatNumber(o.bestResultsDay.objectiveLeads[o.index] ?? 0)}).`
+        );
+      }
+      if (o.bestSpendDay && o.bestSpendDay.date !== o.bestResultsDay?.date) {
+        parts.push(
+          `El pico de inversión fue el ${dayLabel(o.bestSpendDay.date)} (${formatCurrency(o.bestSpendDay.objectiveSpend[o.index] ?? 0, currency)}).`
+        );
+      }
+      return parts.join(" ");
+    }
     const avgCpl = monthLeads > 0 ? monthTotal / monthLeads : 0;
     const typesWithLeads = LEAD_TYPES.filter((type) => monthLeadsByType[type] > 0);
     const topType = pickMax(typesWithLeads, (type) => monthLeadsByType[type]);
@@ -590,14 +640,14 @@ export function InvestmentCalendar({
     );
 
     sentences.push(
-      `Se generaron ${formatNumber(monthLeads)} leads a un CPL promedio de ${avgCpl > 0 ? formatCurrency(avgCpl, currency, 2) : "s/d"}.`
+      `Se generaron ${formatNumber(monthLeads)} leads a un CPL promedio de ${avgCpl > 0 ? formatCost(avgCpl, currency) : "s/d"}.`
     );
 
     if (topType && typeLabels) {
       const topPct = monthLeads > 0 ? Math.round((monthLeadsByType[topType] / monthLeads) * 100) : 0;
       const efficiencyClause =
         cheapestType && priciestType && cheapestType !== priciestType
-          ? ` ${typeLabels[cheapestType]} es el canal más eficiente (CPL ${formatCurrency(monthCplByType[cheapestType], currency, 2)}) y ${typeLabels[priciestType]} el más caro (CPL ${formatCurrency(monthCplByType[priciestType], currency, 2)}).`
+          ? ` ${typeLabels[cheapestType]} es el canal más eficiente (CPL ${formatCost(monthCplByType[cheapestType], currency)}) y ${typeLabels[priciestType]} el más caro (CPL ${formatCost(monthCplByType[priciestType], currency)}).`
           : "";
       sentences.push(
         `${typeLabels[topType]} lidera en volumen con ${formatNumber(monthLeadsByType[topType])} leads (${topPct}%).${efficiencyClause}`
@@ -628,18 +678,41 @@ export function InvestmentCalendar({
     monthCplByType,
     currency,
     typeLabels,
+    selectedObjectiveSummary,
   ]);
 
   // Cifras clave del Resumen ejecutivo como chips (mismo estilo que los insights de cada gráfico,
   // ver ChartInsightPanel variant="card") — a pedido de Martín.
   const executiveHighlights = useMemo(() => {
     if (!data) return [] as { label: string; value: string }[];
+    if (selectedObjectiveSummary) {
+      const o = selectedObjectiveSummary;
+      const dayLabel = (date: string) => format(new Date(`${date}T00:00:00`), "d MMM", { locale: es });
+      const typeItems: { label: string; value: string }[] = [
+        { label: "Inversión", value: formatCurrency(o.spend, currency) },
+        { label: "Resultados", value: formatNumber(o.leads) },
+        { label: "Costo por resultado", value: o.leads > 0 && o.spend > 0 ? formatCost(o.cpl, currency) : "s/d" },
+      ];
+      if (o.bestResultsDay) {
+        typeItems.push({
+          label: `Más resultados (${dayLabel(o.bestResultsDay.date)})`,
+          value: formatNumber(o.bestResultsDay.objectiveLeads[o.index] ?? 0),
+        });
+      }
+      if (o.bestSpendDay) {
+        typeItems.push({
+          label: `Pico de inversión (${dayLabel(o.bestSpendDay.date)})`,
+          value: formatCurrency(o.bestSpendDay.objectiveSpend[o.index] ?? 0, currency),
+        });
+      }
+      return typeItems;
+    }
     const items: { label: string; value: string }[] = [
       { label: "Inversión del mes", value: formatCurrency(monthTotal, currency) },
       { label: "Resultados", value: formatNumber(monthLeads) },
       {
         label: "Costo por resultado promedio",
-        value: monthLeads > 0 ? formatCurrency(Math.round(monthTotal / monthLeads), currency) : "s/d",
+        value: monthLeads > 0 ? formatCost(monthTotal / monthLeads, currency) : "s/d",
       },
     ];
     const topObjective = pickMax(visibleObjectiveTotals, (o) => o.leads);
@@ -648,7 +721,7 @@ export function InvestmentCalendar({
     if (cheapestObjective) {
       items.push({
         label: "Más eficiente",
-        value: `${cheapestObjective.label} (${formatCurrency(Math.round(cheapestObjective.cpl), currency)})`,
+        value: `${cheapestObjective.label} (${formatCost(cheapestObjective.cpl, currency)})`,
       });
     }
     const bestSpendDay = pickMax(data.days, (d) => d.spend);
@@ -659,7 +732,7 @@ export function InvestmentCalendar({
       });
     }
     return items;
-  }, [data, monthTotal, monthLeads, visibleObjectiveTotals, currency]);
+  }, [data, monthTotal, monthLeads, visibleObjectiveTotals, currency, selectedObjectiveSummary]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -748,7 +821,7 @@ export function InvestmentCalendar({
                               key={o.index}
                               type="button"
                               aria-pressed={isSelected}
-                              onClick={() => setSelectedObjectiveIndex(isSelected ? null : o.index)}
+                              onClick={() => setSelectedObjectiveIndex(o.index)}
                               className={cn(
                                 "flex flex-col gap-3 rounded-lg border p-3 text-left transition-colors",
                                 isSelected ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:border-primary/40"
@@ -768,7 +841,7 @@ export function InvestmentCalendar({
                                       className="text-2xl font-semibold leading-tight"
                                       style={{ color: o.leads > 0 ? objectiveColor(o.index) : undefined }}
                                     >
-                                      {o.leads > 0 ? formatCurrency(Math.round(o.cpl), currency) : "s/d"}
+                                      {o.leads > 0 ? formatCost(o.cpl, currency) : "s/d"}
                                     </span>
                                     <span className="text-xs text-muted-foreground">Costo por resultado</span>
                                   </div>
@@ -812,7 +885,7 @@ export function InvestmentCalendar({
                   <div className="flex flex-col gap-0.5 rounded-lg border border-border p-3">
                     <span className="text-sm font-bold text-muted-foreground">Costo por Resultado {performanceMetrics.label ?? "total"}</span>
                     <span className="text-2xl font-semibold text-foreground">
-                      {performanceMetrics.hasCostPerResult ? formatCurrency(performanceMetrics.costPerResult, currency, 2) : "s/d"}
+                      {performanceMetrics.hasCostPerResult ? formatCost(performanceMetrics.costPerResult, currency) : "s/d"}
                     </span>
                   </div>
                 </div>
@@ -821,7 +894,12 @@ export function InvestmentCalendar({
               {/* pt-8 (en vez de pt-3, como el resto de los separadores de esta card) a pedido de
                   Martín: "espaciado top importante" antes del título. */}
               <div className="flex flex-col gap-2 pt-8">
-                <span className="text-lg font-bold text-foreground">Resumen ejecutivo</span>
+                <span className="text-lg font-bold text-foreground">
+                  Resumen ejecutivo
+                  {selectedObjectiveSummary && (
+                    <span className="font-normal text-muted-foreground"> · {selectedObjectiveSummary.label}</span>
+                  )}
+                </span>
                 {/* Mismo look que las tarjetas de insight de los gráficos (ChartInsightPanel variant="card"). */}
                 <div
                   className="flex flex-col gap-2 rounded-lg border-2 p-4"
