@@ -41,7 +41,7 @@ export const THREE_HOURS_SECONDS = 3 * 60 * 60;
 // Serialización determinística: ordena las keys (recursivamente) para que
 // el mismo conjunto de parámetros en distinto orden genere el mismo string,
 // y por lo tanto la misma cache key.
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(stableStringify).join(",")}]`;
   }

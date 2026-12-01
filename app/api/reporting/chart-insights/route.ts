@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { canAccessClient, isAdminEmail, isAdminOrClientUser } from "@/lib/auth/roles";
 import { withCache, LONG_TTL_SECONDS, THREE_HOURS_SECONDS } from "@/lib/cache/withCache";
+import { getStoredInsight, metricsHash, storeInsight } from "@/lib/reports/insightStore";
 import { generateCampaignHighlights, generateChartInsight, generateChartInsightsByType, generateRecommendations } from "@/lib/reports/chartInsights";
 import { isAnthropicPaused } from "@/lib/anthropic/client";
 import {
@@ -505,6 +506,16 @@ export async function POST(request: Request) {
     return generateChartInsight({ instructions, metrics });
   };
 
+  // Mes cerrado: primero el cache PERSISTENTE en Supabase (lib/reports/insightStore.ts) — si ya se
+  // generó este insight con estas mismas métricas, se devuelve sin llamar a Claude, aunque haya
+  // pasado cualquier cantidad de tiempo o deploys. Si no está, se genera y se guarda para siempre.
+  const clientKey = clientId ?? "shared";
+  const hash = monthIsComplete ? metricsHash(metrics) : null;
+  if (hash) {
+    const stored = await getStoredInsight(clientKey, chart, hash);
+    if (stored) return NextResponse.json(stored);
+  }
+
   try {
     const result = await withCache(
       {
@@ -518,6 +529,7 @@ export async function POST(request: Request) {
       },
       generate
     );
+    if (hash) await storeInsight(clientKey, chart, hash, result);
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Error desconocido al generar el resumen.";

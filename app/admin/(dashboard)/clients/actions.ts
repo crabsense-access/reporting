@@ -1,12 +1,13 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
 import { slugify } from "@/lib/utils";
 import { fetchSheetChartData, SheetChartError } from "@/lib/reporting/googleSheetChart";
 import { removeClientLogo, uploadClientLogo } from "@/lib/reporting/clientLogo";
 import { isAdminEmail, normalizeEmail } from "@/lib/auth/roles";
+import { clearStoredInsights } from "@/lib/reports/insightStore";
 import type { Client, GA4Config, GoogleAdsConfig, GSCConfig, MetaAdsConfig } from "@/lib/types";
 
 interface ActionResult<T = null> {
@@ -401,5 +402,28 @@ export async function removeClientLogoAction(clientId: string): Promise<ActionRe
     return { data: null, error: null };
   } catch (error) {
     return { data: null, error: error instanceof Error ? error.message : "No se pudo quitar el logo." };
+  }
+}
+
+/**
+ * Botón "Regenerar insights de IA" del detalle del cliente: borra los insights guardados para
+ * siempre (tabla chart_insight_cache, ver lib/reports/insightStore.ts) y vacía el cache de Next
+ * del cliente (tag `client:${id}`, ver lib/cache/withCache.ts), así la próxima vez que se abra
+ * el informe Claude los vuelve a generar. Sólo admins.
+ */
+export async function clearClientInsightsAction(clientId: string): Promise<ActionResult<number>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user?.email || !(await isAdminEmail(supabase, user.email))) {
+    return { data: 0, error: "No autorizado." };
+  }
+  try {
+    const deleted = await clearStoredInsights(clientId);
+    revalidateTag(`client:${clientId}`);
+    return { data: deleted, error: null };
+  } catch (error) {
+    return { data: 0, error: error instanceof Error ? error.message : "No se pudieron borrar los insights." };
   }
 }

@@ -17,6 +17,7 @@ import { listMetaExcelImports } from "@/lib/reporting/metaExcelStore";
 import { SearchConsoleConfigForm } from "@/components/admin/SearchConsoleConfigForm";
 import { ClientUsersManager } from "@/components/admin/ClientUsersManager";
 import { ClientReportUrl } from "@/components/admin/ClientReportUrl";
+import { ClearInsightsButton } from "@/components/admin/ClearInsightsButton";
 import { Label } from "@/components/ui/label";
 import type { GA4Config, GoogleAdsConfig, GSCConfig, MetaAdsConfig } from "@/lib/types";
 
@@ -87,7 +88,8 @@ export default async function ClientDetailPage({
           <p className="text-sm text-muted-foreground">Cliente</p>
           <h1 className="text-2xl font-semibold text-foreground">{client.name}</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-start gap-2">
+          <ClearInsightsButton clientId={client.id} />
           <Button asChild variant="outline">
             <Link href={`/admin/clients/${client.id}/informes-mensuales`}>
               <CalendarDays className="h-4 w-4" />
