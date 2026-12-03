@@ -60,7 +60,7 @@ import { endOfMonth, format, isBefore, subDays } from "date-fns";
 import { withCache, THREE_HOURS_SECONDS } from "@/lib/cache/withCache";
 import { fetchMetaGraphApi } from "@/lib/meta-ads/client";
 import { LEAD_TYPES, type LeadType } from "@/lib/reporting/mockInvestmentCalendar";
-import { INSTAGRAM_PROFILE_VISIT_ACTION_TYPE, placementLabel } from "@/lib/reporting/metaResultLabels";
+import { INSTAGRAM_PROFILE_VISIT_ACTION_TYPE, isPixelCustomEvent, placementLabel } from "@/lib/reporting/metaResultLabels";
 import { fetchResultObjectives } from "@/lib/reporting/metaResultObjectives";
 import type { MetaAdsConfig } from "@/lib/types";
 
@@ -108,6 +108,34 @@ function actionsWithProfileVisits(row: {
 }
 
 /**
+ * Campo "results" de Insights: lo que Ads Manager muestra en la columna "Resultados" — SÓLO el
+ * evento por el que optimiza el conjunto de anuncios, con la ventana de atribución del propio
+ * conjunto. Ej.: [{ indicator: "conversions:offsite_conversion.fb_pixel_custom.Form_enviado",
+ * values: [{ value: "33", attribution_windows: ["default"] }] }]. Cuando la fila no tiene
+ * resultados (o Meta no los informa en ese desglose) viene sólo el indicator, sin values.
+ *
+ * Verificado contra la API (v26.0, nov 2026, Brandtrack): trae valores sin desglose, por día y con
+ * los desgloses "age,gender", "age" y "publisher_platform,platform_position"; con "region" y
+ * "hourly_stats_aggregated_by_advertiser_time_zone" viene SIN values. Los conjuntos de
+ * LEAD_GENERATION con formulario de Meta (destination ON_AD) devuelven "results" vacío ([]): ahí se
+ * cae a "actions" (onsite_conversion.lead_grouped).
+ */
+interface MetaResultsEntry {
+  indicator?: string;
+  values?: { value: string; attribution_windows?: string[] }[];
+}
+
+/** Suma de los values de "results", o null si Meta no informó ningún valor en esta fila. */
+function resultsValue(results: MetaResultsEntry[] | undefined): number | null {
+  const withValues = (results ?? []).filter((entry) => Array.isArray(entry.values) && entry.values.length > 0);
+  if (withValues.length === 0) return null;
+  return withValues.reduce(
+    (sum, entry) => sum + (entry.values ?? []).reduce((acc, v) => acc + Number(v.value ?? 0), 0),
+    0
+  );
+}
+
+/**
  * Le busca a UNA fila (actions de Meta) cuál de los Objetivos configurados matchea — exacto
  * primero, "contiene" después, el primero que matchea en orden se queda con la fila entera (ver
  * comentario grande arriba del archivo) — y devuelve su índice + el valor (cantidad de eventos)
@@ -119,7 +147,8 @@ function findMatchedObjective(
   actions: { action_type: string; value: string }[],
   objectiveEvents: string[],
   adsetId?: string,
-  objectives?: { event: string; adset_ids?: string[] }[]
+  objectives?: { event: string; adset_ids?: string[] }[],
+  results?: MetaResultsEntry[]
 ): { index: number; value: number; actionType: string } | null {
   // Objetivos derivados de Meta: la fila se imputa al tipo de Resultado de SU conjunto de anuncios
   // aunque ese día no haya tenido resultados (value 0) — así el gasto por tipo es el gasto total de
@@ -128,10 +157,23 @@ function findMatchedObjective(
     const index = objectives.findIndex((o) => o.adset_ids?.includes(adsetId));
     if (index >= 0) {
       const eventName = objectives[index]!.event;
+      // El valor sale de "results" (lo mismo que la columna Resultados de Ads Manager: sólo el
+      // evento de optimización del conjunto, con SU ventana de atribución).
+      const fromResults = resultsValue(results);
+      // Evento personalizado del píxel: SÓLO "results". Nunca se cae a "actions", porque ahí Meta
+      // únicamente informa offsite_conversion.fb_pixel_custom, que suma TODOS los eventos
+      // personalizados del píxel. Donde Meta no informa "results" (desgloses por región y por
+      // hora) queda en 0, y la UI oculta este tipo en esos bloques.
+      if (isPixelCustomEvent(eventName)) {
+        return { index, value: fromResults ?? 0, actionType: eventName };
+      }
       const action =
         actions.find((a) => exactMatchesEvent(a.action_type, eventName)) ??
         actions.find((a) => looseMatchesEvent(a.action_type, eventName));
-      return { index, value: Number(action?.value ?? 0), actionType: action?.action_type ?? eventName };
+      // Objetivos estándar: "results" si vino con valores; si no, el action_type en "actions"
+      // (ej. formularios de Meta, que devuelven "results" vacío, o los desgloses sin "results").
+      const value = fromResults ?? Number(action?.value ?? 0);
+      return { index, value, actionType: action?.action_type ?? eventName };
     }
   }
   for (let i = 0; i < objectiveEvents.length; i += 1) {
@@ -294,6 +336,13 @@ export interface RealInvestmentCalendarData {
    * nombre que le pusieron en Events Manager, no recuperable desde acá).
    */
   objectiveActionTypes: (string | null)[];
+  /**
+   * Clave de cada Objetivo (mismo índice que objectiveLabels): el action_type, o
+   * "pixel_custom:<evento>" para un evento personalizado del píxel (ver isPixelCustomEvent). La UI
+   * la usa para ocultar esos tipos en el bloque por hora, donde Meta no informa sus Resultados.
+   * Opcional por entradas viejas de cache y por el flujo de Excel.
+   */
+  objectiveEvents?: string[];
   detectedActionTypes: { actionType: string; count: number }[];
   days: DailyRealTotals[];
   /** Un elemento por cada combinación género+rango etario con datos este mes (ver AudienceAnalysis.tsx) — objectiveLeads/objectiveSpend con el mismo índice que objectiveLabels. */
@@ -432,6 +481,8 @@ export interface PlacementSegmentTotals {
 }
 
 interface MetaCampaignDayRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   date_start?: string;
   spend?: string;
   actions?: { action_type: string; value: string }[];
@@ -460,6 +511,8 @@ interface MetaCampaignInsightsResponse {
 }
 
 interface MetaAudienceRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   spend?: string;
   actions?: { action_type: string; value: string }[];
   instagram_profile_visits?: string;
@@ -482,6 +535,8 @@ interface MetaAudienceInsightsResponse {
 }
 
 interface MetaRegionRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   spend?: string;
   actions?: { action_type: string; value: string }[];
   instagram_profile_visits?: string;
@@ -615,7 +670,7 @@ async function fetchAudienceSegments(
       level: "ad",
       breakdowns: "age,gender",
       time_range: JSON.stringify({ since, until }),
-      fields: "spend,actions,instagram_profile_visits,campaign_id,adset_id,ad_id,reach,impressions",
+      fields: "spend,actions,results,instagram_profile_visits,campaign_id,adset_id,ad_id,reach,impressions",
       limit: "5000",
     },
     metaConfig.system_user_token
@@ -649,7 +704,7 @@ async function fetchAudienceSegments(
     const spend = Number(row.spend ?? 0);
     const reach = Number(row.reach ?? 0);
     const impressions = Number(row.impressions ?? 0);
-    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives);
+    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives, row.results);
     if (matched) {
       entry.objectiveLeads[matched.index] = (entry.objectiveLeads[matched.index] ?? 0) + matched.value;
       entry.objectiveSpend[matched.index] = (entry.objectiveSpend[matched.index] ?? 0) + spend;
@@ -712,7 +767,7 @@ async function fetchRegionSegments(
       level: "ad",
       breakdowns: "region",
       time_range: JSON.stringify({ since, until }),
-      fields: "spend,actions,campaign_id,adset_id,ad_id,reach,impressions,clicks",
+      fields: "spend,actions,results,campaign_id,adset_id,ad_id,reach,impressions,clicks",
       limit: "5000",
     },
     metaConfig.system_user_token
@@ -742,7 +797,7 @@ async function fetchRegionSegments(
     const reach = Number(row.reach ?? 0);
     const impressions = Number(row.impressions ?? 0);
     const clicks = Number(row.clicks ?? 0);
-    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives);
+    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives, row.results);
     if (matched) {
       entry.objectiveLeads[matched.index] = (entry.objectiveLeads[matched.index] ?? 0) + matched.value;
       entry.objectiveSpend[matched.index] = (entry.objectiveSpend[matched.index] ?? 0) + spend;
@@ -785,6 +840,8 @@ async function fetchRegionSegments(
 }
 
 interface MetaHourlyRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   spend?: string;
   actions?: { action_type: string; value: string }[];
   instagram_profile_visits?: string;
@@ -832,7 +889,7 @@ async function fetchHourlyTotals(
       breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone",
       time_range: JSON.stringify({ since, until }),
       // reach/impressions/clicks sumados a pedido de Martín — ver MetaHourlyRow.
-      fields: "spend,actions,campaign_id,adset_id,ad_id,reach,impressions,clicks",
+      fields: "spend,actions,results,campaign_id,adset_id,ad_id,reach,impressions,clicks",
       limit: "5000",
     },
     metaConfig.system_user_token
@@ -867,7 +924,7 @@ async function fetchHourlyTotals(
     entry.impressions += impressions;
     entry.clicks += clicks;
 
-    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives);
+    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives, row.results);
     if (matched) {
       entry.objectiveLeads[matched.index] = (entry.objectiveLeads[matched.index] ?? 0) + matched.value;
       entry.objectiveSpend[matched.index] = (entry.objectiveSpend[matched.index] ?? 0) + spend;
@@ -934,7 +991,7 @@ async function fetchPlacementSegments(
       level: "ad",
       breakdowns: "publisher_platform,platform_position",
       time_range: JSON.stringify({ since, until }),
-      fields: "spend,actions,instagram_profile_visits,campaign_id,adset_id,ad_id",
+      fields: "spend,actions,results,instagram_profile_visits,campaign_id,adset_id,ad_id",
       limit: "5000",
     },
     metaConfig.system_user_token
@@ -955,7 +1012,7 @@ async function fetchPlacementSegments(
     }
 
     const spend = Number(row.spend ?? 0);
-    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives);
+    const matched = findMatchedObjective(actionsWithProfileVisits(row), objectiveEvents, row.adset_id, objectives, row.results);
     if (matched) {
       entry.objectiveLeads[matched.index] = (entry.objectiveLeads[matched.index] ?? 0) + matched.value;
       entry.objectiveSpend[matched.index] = (entry.objectiveSpend[matched.index] ?? 0) + spend;
@@ -1000,6 +1057,8 @@ interface MetaVideoRetentionInsightsResponse {
 }
 
 interface MetaPlacementRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   spend?: string;
   actions?: { action_type: string; value: string }[];
   instagram_profile_visits?: string;
@@ -1246,7 +1305,7 @@ export async function fetchRealInvestmentCalendarData(
           time_increment: "1",
           time_range: JSON.stringify({ since, until }),
           // reach/impressions/clicks sumados a pedido de Martín — ver MetaCampaignDayRow.
-          fields: "spend,actions,instagram_profile_visits,action_values,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,reach,impressions,clicks",
+          fields: "spend,actions,results,instagram_profile_visits,action_values,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,reach,impressions,clicks",
           limit: "5000",
         },
         metaConfig.system_user_token
@@ -1386,7 +1445,7 @@ export async function fetchRealInvestmentCalendarData(
 
     // Ver findMatchedObjective arriba: exacto primero, "contiene" después, el primero que
     // matchea en orden se queda con la fila entera.
-    const matched = findMatchedObjective(actions, objectiveEvents, row.adset_id, objectives);
+    const matched = findMatchedObjective(actions, objectiveEvents, row.adset_id, objectives, row.results);
     if (matched) {
       const { index: matchedIndex, value, actionType } = matched;
       entry.objectiveLeads[matchedIndex] = (entry.objectiveLeads[matchedIndex] ?? 0) + value;
@@ -1468,7 +1527,7 @@ export async function fetchRealInvestmentCalendarData(
   // pseudo-región "Sin provincia asignada" — así el total por Objetivo en RegionAnalysis siempre
   // suma exactamente lo mismo que en el resto del Calendario, y ningún Objetivo desaparece del
   // todo del toggle sólo porque Meta no le puso provincia a sus conversiones.
-  const regionSegmentsComplete = withUnassignedRegionBucket(days, regionSegments, objectives.length);
+  const regionSegmentsComplete = withUnassignedRegionBucket(days, regionSegments, objectiveEvents);
 
   return {
     currency: accountInfo.currency ?? "USD",
@@ -1477,6 +1536,7 @@ export async function fetchRealInvestmentCalendarData(
     configuredTypeCount,
     objectiveLabels,
     objectiveActionTypes,
+    objectiveEvents,
     monthlyReach,
     campaigns,
     campaignRanking,
@@ -1498,8 +1558,9 @@ const UNASSIGNED_REGION_LABEL = "Sin provincia asignada";
 function withUnassignedRegionBucket(
   days: DailyRealTotals[],
   regionSegments: RegionSegmentTotals[],
-  objectiveCount: number
+  objectiveEvents: string[]
 ): RegionSegmentTotals[] {
+  const objectiveCount = objectiveEvents.length;
   const totalLeads = Array.from({ length: objectiveCount }, () => 0);
   const totalSpend = Array.from({ length: objectiveCount }, () => 0);
   for (const day of days) {
@@ -1522,8 +1583,12 @@ function withUnassignedRegionBucket(
     });
   }
 
-  const unassignedLeads = totalLeads.map((total, i) => Math.max(0, total - (assignedLeads[i] ?? 0)));
-  const unassignedSpend = totalSpend.map((total, i) => Math.max(0, total - (assignedSpend[i] ?? 0)));
+  // Eventos personalizados del píxel: Meta no informa sus Resultados por región ("results" viene
+  // sin values con ese desglose), así que NO se completan acá — si no, todos sus Resultados
+  // caerían en "Sin provincia asignada". Quedan en 0 en este bloque.
+  const skip = (i: number) => isPixelCustomEvent(objectiveEvents[i]);
+  const unassignedLeads = totalLeads.map((total, i) => (skip(i) ? 0 : Math.max(0, total - (assignedLeads[i] ?? 0))));
+  const unassignedSpend = totalSpend.map((total, i) => (skip(i) ? 0 : Math.max(0, total - (assignedSpend[i] ?? 0))));
   const hasUnassigned = unassignedLeads.some((v) => v > 0) || unassignedSpend.some((v) => v > 0);
   if (!hasUnassigned) return regionSegments;
 
@@ -2045,6 +2110,12 @@ function mergeRealInvestmentCalendarData(
  * con 0 Resultados y withResultsOnlyEntities las sacaría de los combos. Por lo mismo se bumpean
  * resultObjectives (v4→v5, si no seguiría devolviendo los objetivos sin el tipo nuevo hasta que
  * venza el TTL) y entityPerformance (v2→v3).
+ *
+ * v25→v26: los conjuntos que optimizan por un evento personalizado del píxel (ej. Form_enviado)
+ * pasan a ser un tipo de Resultado propio ("pixel_custom:<evento>", ver metaResultObjectives.ts)
+ * y los Resultados de los objetivos derivados se toman del campo "results" de Insights (ver
+ * findMatchedObjective). Se bumpean también resultObjectives (v5→v6) y entityPerformance (v3→v4),
+ * y se agrega objectiveEvents.
  */
 export async function fetchRealInvestmentCalendarDataCached(
   savedMetaConfig: MetaAdsConfig,
@@ -2064,7 +2135,7 @@ export async function fetchRealInvestmentCalendarDataCached(
       {
         clientId,
         source: "meta_ads",
-        query: "investmentCalendar:v25",
+        query: "investmentCalendar:v26",
         params: { accountId, objectivesKey, from: format(monthStart, "yyyy-MM-dd"), to: format(lastDataDate, "yyyy-MM-dd") },
       },
       () => fetchRealInvestmentCalendarData(metaConfig, monthStart, lastDataDate)
@@ -2080,7 +2151,7 @@ export async function fetchRealInvestmentCalendarDataCached(
       {
         clientId,
         source: "meta_ads",
-        query: "investmentCalendar:v25",
+        query: "investmentCalendar:v26",
         params: { accountId, objectivesKey, from: format(monthStart, "yyyy-MM-dd"), to: format(lastDataDate, "yyyy-MM-dd") },
         ttlSeconds: THREE_HOURS_SECONDS,
       },
@@ -2094,7 +2165,7 @@ export async function fetchRealInvestmentCalendarDataCached(
       {
         clientId,
         source: "meta_ads",
-        query: "investmentCalendar:v25",
+        query: "investmentCalendar:v26",
         params: { accountId, objectivesKey, from: format(monthStart, "yyyy-MM-dd"), to: format(stableUntil, "yyyy-MM-dd") },
         ttlSeconds: THREE_HOURS_SECONDS,
       },
@@ -2106,7 +2177,7 @@ export async function fetchRealInvestmentCalendarDataCached(
       {
         clientId,
         source: "meta_ads",
-        query: "investmentCalendar:v25",
+        query: "investmentCalendar:v26",
         params: { accountId, objectivesKey, from: format(lastDataDate, "yyyy-MM-dd"), to: format(lastDataDate, "yyyy-MM-dd") },
         ttlSeconds: THREE_HOURS_SECONDS,
       },
@@ -2136,7 +2207,7 @@ async function withResultObjectives(
       {
         clientId,
         source: "meta_ads",
-        query: "resultObjectives:v5",
+        query: "resultObjectives:v6",
         params: { accountId: metaConfig.ad_account_id, from: since, to: until },
         ttlSeconds: THREE_HOURS_SECONDS,
       },
@@ -2176,6 +2247,8 @@ export interface EntityPerformance {
 }
 
 interface PerformanceAdRow {
+  /** Ver MetaResultsEntry. */
+  results?: MetaResultsEntry[];
   campaign_id?: string;
   campaign_name?: string;
   adset_id?: string;
@@ -2218,7 +2291,7 @@ export async function fetchEntityPerformance(
     {
       clientId,
       source: "meta_ads",
-      query: "entityPerformance:v3",
+      query: "entityPerformance:v4",
       params: { accountId: metaConfig.ad_account_id, dimension, objectivesKey, from: since, to: until },
       ...(monthIsComplete ? {} : { ttlSeconds: THREE_HOURS_SECONDS }),
     },
@@ -2229,7 +2302,7 @@ export async function fetchEntityPerformance(
           {
             level: "ad",
             time_range: JSON.stringify({ since, until }),
-            fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions,instagram_profile_visits,action_values",
+            fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions,results,instagram_profile_visits,action_values",
             limit: "5000",
           },
           metaConfig.system_user_token
@@ -2263,7 +2336,7 @@ export async function fetchEntityPerformance(
         // "Clicks" = campo clicks de Meta (TODOS los clics), mismo criterio que Performance de
         // Resultados, Ubicación geográfica, Franja horaria y Evolución mensual.
         entity.clicks += Number(row.clicks ?? 0);
-        const matched = findMatchedObjective(actions, objectiveEvents, row.adset_id, objectives);
+        const matched = findMatchedObjective(actions, objectiveEvents, row.adset_id, objectives, row.results);
         if (matched) entity.results += matched.value;
         const purchaseTotals = findPurchaseTotals(actions, row.action_values ?? []);
         entity.purchases += purchaseTotals.purchases;

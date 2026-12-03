@@ -45,7 +45,7 @@ import { BlockTitle } from "@/components/admin/reporting/BlockTitle";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatNumber, formatPercent, formatCost } from "@/lib/format";
 import { LEAD_TYPE_COLOR, LEAD_TYPES, objectiveColor, type LeadType } from "@/lib/reporting/mockInvestmentCalendar";
-import { resolveResultLabel } from "@/lib/reporting/metaResultLabels";
+import { isPixelCustomEvent, resolveResultLabel } from "@/lib/reporting/metaResultLabels";
 import { FIRST_CLIENT_VISIBLE_MONTH, isMonthFromStart, recentMonthOptions } from "@/lib/reporting/reportWindow";
 import { AudienceAnalysis } from "@/components/admin/reporting/AudienceAnalysis";
 import { VideoRetentionChart } from "@/components/admin/reporting/VideoRetentionChart";
@@ -208,6 +208,8 @@ interface InvestmentCalendarResponse {
   /** action_type real de Meta que matcheó cada Objetivo este mes (mismo índice que objectiveLabels),
    *  o null si no matcheó nada — ver lib/reporting/metaResultLabels.ts. */
   objectiveActionTypes: (string | null)[];
+  /** Clave de cada Objetivo (mismo índice que objectiveLabels) — "pixel_custom:<evento>" para un evento personalizado del píxel. Opcional (Excel y cache vieja). */
+  objectiveEvents?: string[];
   /** Alcance real y deduplicado del mes a nivel de toda la cuenta — no se puede filtrar por tipo de Resultado (ver fetchMonthlyReach en metaInvestmentData.ts). */
   monthlyReach: number;
   /** Campañas con gasto este mes, ordenadas por gasto descendente — combo de Campaña de los gráficos con filtro. */
@@ -356,6 +358,28 @@ export function InvestmentCalendar({
     [objectiveMonthTotals]
   );
 
+  // Tipos de Resultado que son eventos personalizados del píxel (ej. Form_enviado): Meta no
+  // informa sus Resultados por hora del día ni por región, así que se ocultan en esos bloques
+  // (con una nota) en vez de mostrarlos en 0 — ver findMatchedObjective en metaInvestmentData.ts.
+  const breakdownHiddenObjectives = useMemo(() => {
+    const events = data?.objectiveEvents ?? [];
+    return visibleObjectiveTotals.filter((o) => isPixelCustomEvent(events[o.index]));
+  }, [data, visibleObjectiveTotals]);
+  const breakdownHiddenIndexes = useMemo(() => breakdownHiddenObjectives.map((o) => o.index), [breakdownHiddenObjectives]);
+  const hourlyObjectiveOptions = useMemo(
+    () =>
+      visibleObjectiveTotals
+        .filter((o) => !breakdownHiddenIndexes.includes(o.index))
+        .map((o) => ({ index: o.index, label: o.label })),
+    [visibleObjectiveTotals, breakdownHiddenIndexes]
+  );
+  const hourlyHiddenNote =
+    breakdownHiddenObjectives.length > 0
+      ? `Meta no informa por hora del día los Resultados de eventos personalizados del píxel, así que ${breakdownHiddenObjectives
+          .map((o) => `"${o.label}"`)
+          .join(", ")} no se incluye${breakdownHiddenObjectives.length > 1 ? "n" : ""} en este bloque (ni en su costo por resultado).`
+      : undefined;
+
   // Por defecto queda seleccionada la PRIMERA scorecard de Resultados cada vez que llegan datos
   // (carga inicial o cambio de mes) — a pedido de Martín, así el Resumen ejecutivo y Performance de
   // Resultados arrancan mostrando un tipo puntual. Siempre hay una scorecard seleccionada: clickear
@@ -471,10 +495,13 @@ export function InvestmentCalendar({
     // Provincias: se suma spend/leads de TODOS los Objetivos por región — acá no interesa el
     // desglose por tipo de conversión, sólo qué provincia rinde mejor/peor en general (mismos
     // datos que RegionAnalysis.tsx, agregados).
+    // Sin los eventos personalizados del píxel (ver breakdownHiddenIndexes): Meta no informa sus
+    // Resultados por región ni por hora, y su gasto sin Resultados distorsionaría el costo.
+    const shown = (_: number, i: number) => !breakdownHiddenIndexes.includes(i);
     const regionTotals = (data.regionSegments ?? [])
       .map((s) => {
-        const leads = s.objectiveLeads.reduce((sum, v) => sum + v, 0);
-        const spend = s.objectiveSpend.reduce((sum, v) => sum + v, 0);
+        const leads = s.objectiveLeads.filter(shown).reduce((sum, v) => sum + v, 0);
+        const spend = s.objectiveSpend.filter(shown).reduce((sum, v) => sum + v, 0);
         return { region: s.region, leads, spend, cpl: leads > 0 ? spend / leads : null };
       })
       .filter((r) => r.spend > 0 || r.leads > 0);
@@ -504,8 +531,12 @@ export function InvestmentCalendar({
     ];
     const hourBandTotals = HOUR_BANDS.map((band) => {
       const rows = (data.hourlyTotals ?? []).filter((h) => h.hour >= band.start && h.hour <= band.end);
-      const spend = rows.reduce((sum, h) => sum + h.spend, 0);
-      const leads = rows.reduce((sum, h) => sum + h.objectiveLeads.reduce((s, v) => s + v, 0), 0);
+      const hiddenSpend = rows.reduce(
+        (sum, h) => sum + breakdownHiddenIndexes.reduce((s, i) => s + (h.objectiveSpend[i] ?? 0), 0),
+        0
+      );
+      const spend = rows.reduce((sum, h) => sum + h.spend, 0) - hiddenSpend;
+      const leads = rows.reduce((sum, h) => sum + h.objectiveLeads.filter(shown).reduce((s, v) => s + v, 0), 0);
       return { franja: band.label, spend, leads, cpl: leads > 0 ? spend / leads : null };
     });
     const hourBandsWithCpl = hourBandTotals.filter((b): b is typeof b & { cpl: number } => b.cpl !== null);
@@ -581,7 +612,7 @@ export function InvestmentCalendar({
           : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, monthTotal, monthLeads, currency, visibleObjectiveTotals]);
+  }, [data, monthTotal, monthLeads, currency, visibleObjectiveTotals, breakdownHiddenIndexes]);
 
   const monthCplByType = useMemo(
     () =>
@@ -1042,7 +1073,9 @@ export function InvestmentCalendar({
             <HourlyPerformanceChart
               hourlyTotals={data.hourlyTotals}
               currency={currency}
-              objectiveOptions={visibleObjectiveTotals.map((o) => ({ index: o.index, label: o.label }))}
+              objectiveOptions={hourlyObjectiveOptions}
+              excludedObjectiveIndexes={breakdownHiddenIndexes}
+              note={hourlyHiddenNote}
               campaigns={data.campaigns}
               adsets={data.adsets ?? []}
               ads={data.ads}

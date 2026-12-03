@@ -153,7 +153,15 @@ export function HourlyPerformanceChart({
   resultsLabel = "Resultados",
   costLabel = "Costo por Resultado",
   insightChart = "hourly-performance",
+  excludedObjectiveIndexes = [],
+  note,
 }: {
+  /** Tipos de Resultado que Meta no informa por hora (eventos personalizados del píxel): no están
+   *  en objectiveOptions y su gasto se descuenta del costo por resultado (las barras de Inversión
+   *  siguen mostrando el gasto total). Ver breakdownHiddenIndexes en InvestmentCalendar.tsx. */
+  excludedObjectiveIndexes?: number[];
+  /** Nota que explica qué tipos de Resultado no se incluyen en este bloque. */
+  note?: string;
   /** Resuelve una hora para el filtro de Campaña / Grupo / Anuncio elegido (null = sin datos).
    *  Si no se pasa, se usa el desglose por anuncio de Meta (byAd). */
   resolveFilteredHour?: (
@@ -245,7 +253,8 @@ export function HourlyPerformanceChart({
       // Costo por Contacto: con un tipo puntual elegido, el gasto atribuido a ESE tipo; con
       // "Todos los Resultados", el gasto total de la hora/campaña/anuncio (mismo criterio "blended" que
       // el resto de la página).
-      const cplSpend = objectiveIndex !== null ? (objectiveSpendSource?.[objectiveIndex] ?? 0) : spend;
+      const excludedSpend = excludedObjectiveIndexes.reduce((sum, i) => sum + (objectiveSpendSource?.[i] ?? 0), 0);
+      const cplSpend = objectiveIndex !== null ? (objectiveSpendSource?.[objectiveIndex] ?? 0) : spend - excludedSpend;
       // Alcance/Impresiones/Clicks: no dependen del Tipo de Resultado, sólo de Campaña/Anuncio —
       // mismo criterio que spend (ver comentario de cabecera).
       const engagement =
@@ -253,13 +262,25 @@ export function HourlyPerformanceChart({
       const reach = hasFilter ? (engagement?.reach ?? 0) : (entry?.reach ?? 0);
       const impressions = hasFilter ? (engagement?.impressions ?? 0) : (entry?.impressions ?? 0);
       const clicks = hasFilter ? (engagement?.clicks ?? 0) : (entry?.clicks ?? 0);
-      return { hour, spend, leads, cpl: hasData && leads > 0 ? cplSpend / leads : null, reach, impressions, clicks };
+      return {
+        hour,
+        spend,
+        // Gasto contra el que se calcula el costo promedio y el de las franjas: sin el de los tipos
+        // de Resultado excluidos (igual a spend cuando no hay ninguno).
+        costSpend: spend - excludedSpend,
+        leads,
+        cpl: hasData && leads > 0 ? cplSpend / leads : null,
+        reach,
+        impressions,
+        clicks,
+      };
     });
-  }, [hourlyTotals, objectiveIndex, campaignId, adsetId, adId, resolveFilteredHour]);
+  }, [hourlyTotals, objectiveIndex, campaignId, adsetId, adId, resolveFilteredHour, excludedObjectiveIndexes]);
 
   const totalSpend = hours.reduce((sum, h) => sum + h.spend, 0);
+  const totalCostSpend = hours.reduce((sum, h) => sum + h.costSpend, 0);
   const totalLeads = hours.reduce((sum, h) => sum + h.leads, 0);
-  const avgCpl = totalLeads > 0 ? totalSpend / totalLeads : null;
+  const avgCpl = totalLeads > 0 ? totalCostSpend / totalLeads : null;
   const threshold = avgCpl !== null ? avgCpl * RED_THRESHOLD_RATIO : null;
 
   const slot = INNER_W / 24;
@@ -290,6 +311,7 @@ export function HourlyPerformanceChart({
     return TIME_BANDS.map((band) => {
       const inBand = hours.filter((h) => h.hour >= band.startHour && h.hour <= band.endHour);
       const spend = inBand.reduce((sum, h) => sum + h.spend, 0);
+      const costSpend = inBand.reduce((sum, h) => sum + h.costSpend, 0);
       const leads = inBand.reduce((sum, h) => sum + h.leads, 0);
       const reach = inBand.reduce((sum, h) => sum + h.reach, 0);
       const impressions = inBand.reduce((sum, h) => sum + h.impressions, 0);
@@ -301,7 +323,7 @@ export function HourlyPerformanceChart({
         reach,
         impressions,
         clicks,
-        cpl: leads > 0 ? spend / leads : null,
+        cpl: leads > 0 ? costSpend / leads : null,
         share: totalSpend > 0 ? spend / totalSpend : 0,
       };
     });
@@ -444,6 +466,7 @@ export function HourlyPerformanceChart({
             ? `Las barras en rojo señalan las horas cuyo costo por ${contactNoun}${hideObjectiveSelect ? "" : ` (${tipoLabel.toLowerCase()})`} supera los ${formatCost(threshold, currency)}, es decir, más de un ${Math.round((RED_THRESHOLD_RATIO - 1) * 100)}% por encima del promedio del período filtrado.`
             : `Todavía no hay ${contactsLabel.toLowerCase()} este período para calcular el promedio.`}
         </span>
+        {note && <span className="text-xs italic text-muted-foreground">{note}</span>}
       </CardHeader>
 
       <CardContent className="pt-2">

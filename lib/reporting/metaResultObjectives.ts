@@ -15,7 +15,12 @@
 // y no queremos que caiga en "Clics en el enlace" si otro conjunto optimiza por clics.
 
 import { fetchMetaGraphApi } from "@/lib/meta-ads/client";
-import { INSTAGRAM_PROFILE_VISIT_ACTION_TYPE, resolveResultLabel } from "@/lib/reporting/metaResultLabels";
+import {
+  INSTAGRAM_PROFILE_VISIT_ACTION_TYPE,
+  PIXEL_CUSTOM_EVENT_PREFIX,
+  isPixelCustomEvent,
+  resolveResultLabel,
+} from "@/lib/reporting/metaResultLabels";
 import type { MetaAdsConfig, MetaAdsObjective } from "@/lib/types";
 
 interface AdsetInsightsResponse {
@@ -29,6 +34,8 @@ interface AdsetInfo {
   destination_type?: string;
   promoted_object?: {
     custom_event_type?: string;
+    /** Nombre del evento personalizado del píxel (ej. "Form_enviado") cuando custom_event_type es "OTHER". */
+    custom_event_str?: string;
     custom_conversion_id?: string;
     pixel_id?: string;
   };
@@ -70,6 +77,13 @@ export function resultActionTypeForAdset(adset: AdsetInfo): string | null {
     case "QUALITY_CALL": {
       if (promoted.custom_conversion_id) return `offsite_conversion.custom.${promoted.custom_conversion_id}`;
       const eventType = (promoted.custom_event_type ?? "").toUpperCase();
+      // Evento personalizado del píxel (Objetivo de rendimiento con un evento propio, ej.
+      // "Form_enviado"): un tipo de Resultado propio por evento, con clave estable. NO se usa
+      // "offsite_conversion.fb_pixel_custom": ese action_type suma TODOS los eventos personalizados
+      // del píxel, no sólo el que optimiza el conjunto (ver findMatchedObjective).
+      const customEventName = promoted.custom_event_str?.trim();
+      if (customEventName) return `${PIXEL_CUSTOM_EVENT_PREFIX}${customEventName}`;
+      if (eventType === "OTHER") return null; // evento personalizado sin nombre: no se puede contar.
       if (eventType && PIXEL_EVENT_ACTION_TYPE[eventType]) return PIXEL_EVENT_ACTION_TYPE[eventType]!;
       if (eventType) return `offsite_conversion.fb_pixel_${eventType.toLowerCase()}`;
       return goal === "VALUE" ? "offsite_conversion.fb_pixel_purchase" : null;
@@ -97,6 +111,7 @@ export function resultActionTypeForAdset(adset: AdsetInfo): string | null {
 
 /** Menor = más específico (va primero en la lista de objetivos, ver comentario de arriba). */
 function specificityRank(actionType: string): number {
+  if (isPixelCustomEvent(actionType)) return 0;
   if (actionType.startsWith("offsite_conversion.") || actionType.includes("lead") || actionType.includes("purchase")) return 0;
   if (actionType.startsWith("onsite_conversion.messaging")) return 1;
   if (actionType === "mobile_app_install" || actionType === "rsvp") return 2;
@@ -179,6 +194,8 @@ export async function fetchResultObjectives(
 
 /** Nombre real del Resultado — para conversiones personalizadas, el nombre que tiene en Events Manager. */
 async function labelForActionType(actionType: string, metaConfig: MetaAdsConfig): Promise<string> {
+  // Evento personalizado del píxel: el nombre real del evento, como lo muestra Ads Manager.
+  if (isPixelCustomEvent(actionType)) return actionType.slice(PIXEL_CUSTOM_EVENT_PREFIX.length);
   const customPrefix = "offsite_conversion.custom.";
   if (actionType.startsWith(customPrefix)) {
     const id = actionType.slice(customPrefix.length);

@@ -81,6 +81,19 @@ const META_ACTION_TYPE_LABELS: Record<string, string> = {
 };
 
 /**
+ * Prefijo de la clave de un tipo de Resultado que es un EVENTO PERSONALIZADO DEL PÍXEL (ej.
+ * "pixel_custom:Form_enviado") — ver resultActionTypeForAdset en metaResultObjectives.ts. No es
+ * un action_type de Meta: Meta suma todos los eventos personalizados del píxel en un único
+ * "offsite_conversion.fb_pixel_custom", así que el valor de estos tipos sale del campo "results"
+ * de Insights (sólo el evento por el que optimiza cada conjunto), nunca de "actions".
+ */
+export const PIXEL_CUSTOM_EVENT_PREFIX = "pixel_custom:";
+
+export function isPixelCustomEvent(event: string | null | undefined): boolean {
+  return Boolean(event?.startsWith(PIXEL_CUSTOM_EVENT_PREFIX));
+}
+
+/**
  * Nombre real del tipo de Resultado, como lo muestra Meta Ads Manager — o `fallbackLabel` (el
  * label cargado a mano en el Admin) si `actionType` es null o no está en META_ACTION_TYPE_LABELS.
  */
